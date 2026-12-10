@@ -816,6 +816,9 @@ def _handle_stripe_callback() -> None:
         pass
 
 
+MAX_CACHE_AGE_HOURS = 20.0  # older than this and the next page load refetches
+
+
 def get_master_df(force_network: bool = False) -> pd.DataFrame:
     """
     Fast path: disk parquet in <100ms.
@@ -827,10 +830,19 @@ def get_master_df(force_network: bool = False) -> pd.DataFrame:
         return _load_from_network(st.session_state.start_date, st.session_state.end_date)
 
     df = _load_from_disk()
-    if not df.empty:
+    if not df.empty and cache_age_hours() < MAX_CACHE_AGE_HOURS:
         return df
 
-    return _load_from_network(st.session_state.start_date, st.session_state.end_date)
+    # Cache missing or stale: refetch, but fall back to the stale copy if the network fails.
+    try:
+        fresh = _load_from_network(st.session_state.start_date, st.session_state.end_date)
+    except Exception as e:  # noqa: BLE001
+        logging.getLogger(__name__).warning("Network refresh failed, serving cached data: %s", e)
+        fresh = pd.DataFrame()
+    if fresh is not None and not fresh.empty:
+        _load_from_disk.clear()
+        return fresh
+    return df
 
 
 def refresh_data() -> None:

@@ -67,8 +67,11 @@ def _fetch_auctioned(days: int = 365) -> pd.DataFrame:
 
     rows = []
     for it in items:
+        # TreasuryDirect renamed its fields in 2026: the auction date now comes as competitiveAuctionCloseDate
+        # (auctionDate is empty) and the takedown as *CompetitiveParAwarded. Old names stay as a fallback.
         try:
-            ad = datetime.fromisoformat(it["auctionDate"].replace("Z", "")).date()
+            ad = datetime.fromisoformat((it.get("competitiveAuctionCloseDate") or it.get("auctionDate") or "")
+                                        .replace("Z", "")).date()
         except Exception:
             continue
 
@@ -77,16 +80,23 @@ def _fetch_auctioned(days: int = 365) -> pd.DataFrame:
             try: return float(v)
             except (ValueError, TypeError): return np.nan
 
+        def _first(*keys):
+            for k in keys:
+                v = _f(k)
+                if not np.isnan(v):
+                    return v
+            return np.nan
+
+        prim      = _first("primaryDealersCompetitiveParAwarded", "primaryDealerAccepted")
+        indirect  = _first("indirectBiddersCompetitiveParAwarded", "indirectBidderAccepted")
+        direct    = _first("directBiddersCompetitiveParAwarded", "directBidderAccepted")
         total_acc = _f("totalAccepted")
-        total_ten = _f("totalTendered")
-        prim      = _f("primaryDealerAccepted")
-        indirect  = _f("indirectBidderAccepted")
-        direct    = _f("directBidderAccepted")
+        if np.isnan(total_acc):  # competitive total, as the Auctioneer agent uses for its shares
+            total_acc = np.nansum([prim, indirect, direct]) or np.nan
+        total_ten = _first("totalTendered", "grandTotalParRecognized")
 
         # Pull yield: highYield for coupons, averageMedianDiscountRate for bills
-        high_y = _f("highYield")
-        if np.isnan(high_y):
-            high_y = _f("averageMedianDiscountRate")
+        high_y = _first("highYield", "averageMedianDiscountRate", "highRate")
 
         rows.append({
             "auction_date":     ad,
@@ -101,9 +111,9 @@ def _fetch_auctioned(days: int = 365) -> pd.DataFrame:
             "total_accepted":   total_acc,
             "total_tendered":   total_ten,
         })
+    if not rows:
+        return pd.DataFrame()
     df = pd.DataFrame(rows).sort_values("auction_date")
-    if df.empty:
-        return df
     # Compute %-shares
     df["primary_pct"]  = (df["primary_dealer"] / df["total_accepted"] * 100).round(1)
     df["indirect_pct"] = (df["indirect"]       / df["total_accepted"] * 100).round(1)
