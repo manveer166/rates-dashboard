@@ -58,8 +58,8 @@ def _headers(key: str, prefer: str = "") -> dict:
     return h
 
 
-def insert(table: str, row: dict, timeout: float = 5.0) -> bool:
-    """POST one row. Returns True iff Supabase accepted the write."""
+def insert(table: str, row: dict | list[dict], timeout: float = 5.0) -> bool:
+    """POST one row, or a list of rows in one request. Returns True iff Supabase accepted the write."""
     url, key = _config()
     if not url or not key:
         return False
@@ -81,6 +81,7 @@ def select(
     order:   str = "ts.desc",
     limit:   int = 10000,
     timeout: float = 10.0,
+    filters: Optional[dict] = None,
 ) -> list[dict]:
     """SELECT rows. Returns [] on error or empty result. Use
     supabase_configured() upstream to disambiguate."""
@@ -90,7 +91,7 @@ def select(
     try:
         r = httpx.get(
             f"{url}/rest/v1/{table}",
-            params={"select": columns, "order": order, "limit": limit},
+            params={"select": columns, "order": order, "limit": limit, **(filters or {})},
             headers=_headers(key),
             timeout=timeout,
         )

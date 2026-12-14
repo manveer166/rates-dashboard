@@ -275,6 +275,75 @@ def log_activity(user_email: str, page: str,
         pass
 
 
+# ── Pointer tracking (clicks and mouse movement) ────────────────────────
+# Stored in the same table as the page views, under their own actions, so
+# there is no new table to create. load_activity_df() leaves them out (they
+# would swamp the page-view counts on /Beta_Admin); /Tracker reads them with
+# load_tracking_df(). See dashboard/components/tracker.py.
+TRACK_ACTIONS = ("click", "pointer")
+_TRACK_IN = "(" + ",".join(TRACK_ACTIONS) + ")"
+
+
+def log_tracking(user_email: str, page: str, events: list[dict]) -> int:
+    """Record a batch of pointer events, each {"action": "click"|"pointer", "extra": {...}, "page": optional}.
+    One Supabase write for the batch, plus the local JSONL mirror. Returns how many were kept. Never raises."""
+    if not user_email or not events:
+        return 0
+    now = datetime.utcnow().isoformat() + "Z"
+    recs = [{"ts": now, "user_email": user_email.lower(), "page": str(e.get("page") or page), "action": e["action"],
+             "extra": e.get("extra") or {}}
+            for e in events if isinstance(e, dict) and e.get("action") in TRACK_ACTIONS]
+    if not recs:
+        return 0
+    try:
+        from dashboard.components.supabase_client import insert
+        insert("beta_activity", [{k: v for k, v in r.items() if k != "ts"} for r in recs])
+    except Exception:
+        pass
+    try:
+        ACTIVITY_PATH.parent.mkdir(parents=True, exist_ok=True)
+        with ACTIVITY_PATH.open("a", encoding="utf-8") as f:
+            for r in recs:
+                f.write(json.dumps(r, default=str) + "\n")
+    except Exception:
+        pass
+    return len(recs)
+
+
+def load_tracking_df(days: int = 7, limit: int = 20000) -> pd.DataFrame:
+    """Pointer events from the last `days` days, newest first: ts, user_email, page, action, extra.
+    Supabase when configured, otherwise the local JSONL."""
+    cols = ["ts", "user_email", "page", "action", "extra"]
+    since = pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=days)
+    df = None
+    try:
+        from dashboard.components.supabase_client import select, supabase_configured
+        if supabase_configured():
+            rows = select("beta_activity", ",".join(cols), "ts.desc", limit,
+                          filters={"action": "in." + _TRACK_IN, "ts": "gte." + since.strftime("%Y-%m-%dT%H:%M:%SZ")})
+            df = pd.DataFrame(rows, columns=cols)
+    except Exception:
+        df = None
+    if df is None:
+        rows = []
+        try:
+            for line in ACTIVITY_PATH.read_text().splitlines() if ACTIVITY_PATH.exists() else []:
+                try:
+                    r = json.loads(line)
+                except Exception:
+                    continue
+                if isinstance(r, dict) and r.get("action") in TRACK_ACTIONS:
+                    rows.append(r)
+        except Exception:
+            rows = []
+        df = pd.DataFrame(rows, columns=cols)
+    if df.empty:
+        return df
+    df["ts"] = pd.to_datetime(df["ts"], errors="coerce", utc=True)
+    df = df[df["ts"] >= since]
+    return df.sort_values("ts", ascending=False).reset_index(drop=True)
+
+
 def _load_activity_from_supabase(limit: int = 50000) -> Optional[pd.DataFrame]:
     """Pull recent activity rows from Supabase. Returns None if Supabase
     isn't configured / reachable (caller falls back to JSONL)."""
@@ -284,7 +353,8 @@ def _load_activity_from_supabase(limit: int = 50000) -> Optional[pd.DataFrame]:
         )
         if not supabase_configured():
             return None
-        rows = select("beta_activity", "*", "ts.desc", limit)
+        rows = select("beta_activity", "*", "ts.desc", limit,
+                      filters={"action": "not.in." + _TRACK_IN})
         if not rows:
             # Empty == "no events yet" rather than "Supabase unreachable"
             return pd.DataFrame(columns=["ts", "user_email", "page", "action"])
@@ -303,9 +373,11 @@ def _load_activity_from_jsonl() -> pd.DataFrame:
         for line in ACTIVITY_PATH.read_text().splitlines():
             if line.strip():
                 try:
-                    rows.append(json.loads(line))
+                    rec = json.loads(line)
                 except Exception:
                     continue
+                if rec.get("action") not in TRACK_ACTIONS:   # pointer events have their own reader
+                    rows.append(rec)
     except Exception:
         return pd.DataFrame()
     if not rows:

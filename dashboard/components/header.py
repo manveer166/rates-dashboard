@@ -613,6 +613,14 @@ def render_page_header(current: str = "Home") -> None:
         # Tracking must never break a page render.
         pass
 
+    # ── Clicks and mouse movement, for the same signed-in users
+    # (dashboard/components/tracker.py). Off with TRACKER_ENABLED = "false".
+    try:
+        from dashboard.components.tracker import track
+        track(current)
+    except Exception:
+        pass
+
     from dashboard.state import auth_query_string
     qs = auth_query_string()
     active_cat = _category_for(current)
