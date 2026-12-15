@@ -1,8 +1,8 @@
 """Beta user store — profile signup, admin approval, activity logging.
 
 Single source of truth for the beta-tester user system. Used by:
-  • dashboard/pages/50_Beta_Signup.py        — public signup form
-  • dashboard/pages/51_Beta_Admin.py         — admin approve/deny + dashboard
+  • dashboard/views/50_Beta_Signup.py        — public signup form
+  • dashboard/views/51_Beta_Admin.py         — admin approve/deny + dashboard
   • dashboard/state.py::password_gate        — auth lookup
   • dashboard/components/header.py           — activity tracker hook
 

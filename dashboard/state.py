@@ -329,7 +329,7 @@ def _redirect_to_home() -> None:
     """Send the user to the Home page after login. Falls back to a plain
     rerun if Streamlit's switch_page isn't available / errors."""
     try:
-        st.switch_page("Home.py")
+        st.switch_page("views/00_Home.py")
     except Exception:
         st.rerun()
 
@@ -516,6 +516,9 @@ def auth_query_string() -> str:
     _lock = st.session_state.get("page_lock", "")
     if _lock:
         return f"?auth={_auth_token(f'page:{_lock}')}"
+    _beta_email = st.session_state.get("site_user_email", "")
+    if _beta_email:
+        return f"?auth={_auth_token(f'beta:{_beta_email}')}"
     if st.session_state.get("site_authenticated"):
         return f"?auth={_auth_token('viewer')}"
     return ""
@@ -568,6 +571,22 @@ def _restore_auth_from_query_params() -> bool:
                 return True
     except Exception:
         pass
+    # Approved beta testers — restores their tracked identity too, so a
+    # refresh doesn't drop them to anonymous viewer access. Revoked users'
+    # tokens stop matching because only approved records are checked.
+    try:
+        from dashboard.components.beta_users import list_signups
+        for _r in list_signups("approved"):
+            _email = _r.get("email", "")
+            if _email and qp == _auth_token(f"beta:{_email}"):
+                st.session_state["site_authenticated"] = True
+                st.session_state["site_admin"]         = False
+                st.session_state["site_user"]          = _r.get("name") or _email
+                st.session_state["site_user_email"]    = _email
+                st.session_state["site_user_id"]       = _r.get("id")
+                return True
+    except Exception:
+        pass
     return False
 
 
@@ -580,11 +599,16 @@ def password_gate() -> None:
       • page passwords   → access to a single page only
       • subscriber email → email-based access to a single page
     """
-    # ── 1. Auto-detect the calling page's slug ───────────────────────────────
-    try:
-        _current_slug = Path(inspect.stack()[1][1]).stem  # e.g. "09_CTA_Positioning"
-    except Exception:
-        _current_slug = ""
+    # ── 1. Which page is running ─────────────────────────────────────────────
+    # dashboard/nav.py records it on every run. The stack lookup is only a
+    # fallback: it names the caller, which is controls.py whenever a page
+    # reaches the gate through render_sidebar_controls().
+    _current_slug = st.session_state.get("_nav_slug", "")
+    if not _current_slug:
+        try:
+            _current_slug = Path(inspect.stack()[1][1]).stem  # e.g. "09_CTA_Positioning"
+        except Exception:
+            _current_slug = ""
 
     # ── 2. Restore auth from URL token if session is fresh ───────────────────
     if not st.session_state.get("site_authenticated"):
@@ -607,147 +631,246 @@ def password_gate() -> None:
             _c1, _c2, _c3 = st.columns([1, 1, 1])
             with _c2:
                 st.page_link(
-                    f"pages/{_lock}.py",
+                    f"views/{_lock}.py",
                     label=f"→ Go to {_dname}",
                     use_container_width=True,
                 )
             st.stop()
         return  # authenticated and on the right page
 
-    # ── 4. Not authenticated — show login form ───────────────────────────────
-    st.markdown(
-        "<div style='text-align:center; padding-top:60px;'>"
-        "<h1>📈 Rates Dashboard</h1>"
-        "<p style='color:#94a8c9; margin-bottom:20px;'>Log in to continue</p>"
-        "</div>",
-        unsafe_allow_html=True,
-    )
-    col1, col2, col3 = st.columns([1, 1.5, 1])
-    with col2:
-        # Access-mode toggle (outside the form so it rerenders on change)
+    # ── 4. Not authenticated — sign-in screen ────────────────────────────────
+    _render_sign_in()
+    st.stop()
+
+
+# ── Sign-in screen ───────────────────────────────────────────────────────────
+
+_SIGN_IN_CSS = """
+<style>
+/* No sidebar or sidebar toggle on the sign-in screen */
+section[data-testid="stSidebar"],
+[data-testid="stSidebarCollapsedControl"],
+[data-testid="stExpandSidebarButton"] { display: none !important; }
+[data-testid="stHeader"] { background: transparent !important; }
+[data-testid="stMainBlockContainer"], [data-testid="block-container"] {
+    padding-top: 6vh !important;
+}
+
+.mm-signin-brand { text-align: center; margin: 0 0 22px; }
+.mm-signin-brand img { width: 108px; height: auto; }
+.mm-signin-brand h1 {
+    font-size: 26px !important; margin: 18px 0 4px !important;
+    letter-spacing: -0.02em !important;
+}
+.mm-signin-brand p { color: var(--c-text-2, #94a8c9); font-size: 14px; margin: 0; }
+
+/* The form reads as a card */
+[data-testid="stForm"] {
+    background: var(--c-bg-1, #122340);
+    border: 1px solid var(--c-bg-2, #1a3056) !important;
+    border-radius: 12px;
+    padding: 22px 22px 18px;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.28);
+}
+
+.mm-signin-or {
+    display: flex; align-items: center; gap: 12px;
+    color: var(--c-text-3, #6a7e9e); font-size: 12px;
+    letter-spacing: 0.08em; text-transform: uppercase;
+    margin: 26px 0 12px;
+}
+.mm-signin-or::before, .mm-signin-or::after {
+    content: ""; flex: 1; height: 1px; background: var(--c-bg-2, #1a3056);
+}
+.mm-signin-foot {
+    text-align: center; color: var(--c-text-3, #6a7e9e);
+    font-size: 12px; margin-top: 22px;
+}
+.mm-signin-foot a { color: var(--c-text-2, #94a8c9) !important; text-decoration: none; }
+.mm-signin-foot a:hover { color: var(--c-accent, #4fc3f7) !important; }
+</style>
+"""
+
+
+def _logo_data_uri() -> str:
+    import base64
+    p = Path(__file__).parent.parent / "assets" / "mm_logo_dark.png"
+    try:
+        return "data:image/png;base64," + base64.b64encode(p.read_bytes()).decode()
+    except Exception:
+        return ""
+
+
+def _sign_in_full(username: str, pw: str) -> None:
+    """Username + password login: admin, viewer, page password or beta tester."""
+    if not username.strip():
+        st.error("Enter your name or beta email.")
+    elif pw == ADMIN_PASSWORD or (
+            ADMIN_BACKUP_CODE and pw == ADMIN_BACKUP_CODE):
+        ip = _get_client_ip()
+        # Distinguish backup-code logins in the audit email
+        # so you see immediately if the recovery path was used.
+        _role = ("admin (BACKUP CODE)"
+                  if ADMIN_BACKUP_CODE and pw == ADMIN_BACKUP_CODE
+                  else "admin")
+        _send_login_email(username.strip(), pw, _role, ip)
+        _clear_user_session_state()
+        st.session_state["site_authenticated"] = True
+        st.session_state["site_admin"]         = True
+        st.session_state["site_user"]          = username.strip()
+        st.query_params["auth"] = _auth_token("admin")
+        _redirect_to_home()
+    elif pw in VIEWER_PASSWORDS:
+        ip = _get_client_ip()
+        _send_login_email(username.strip(), pw, "viewer", ip)
+        _clear_user_session_state()
+        st.session_state["site_authenticated"] = True
+        st.session_state["site_admin"]         = False
+        st.session_state["site_user"]          = username.strip()
+        st.query_params["auth"] = _auth_token("viewer")
+        _redirect_to_home()
+    elif pw in PAGE_PASSWORDS_MAP:
+        _slug = PAGE_PASSWORDS_MAP[pw]
+        ip = _get_client_ip()
+        _send_login_email(username.strip(), pw, f"page:{_slug}", ip)
+        _clear_user_session_state()
+        st.session_state["site_authenticated"] = True
+        st.session_state["site_admin"]         = False
+        st.session_state["site_user"]          = username.strip()
+        st.session_state["page_lock"]          = _slug
+        st.query_params["auth"] = _auth_token(f"page:{_slug}")
+        st.rerun()   # page-specific: stay on the chosen page
+    else:
+        # Last-resort: try the beta-user store. Username is
+        # treated as email when it contains '@'. This is the
+        # path approved beta testers use to log in — gives
+        # them viewer-equivalent access PLUS turns on
+        # activity tracking via st.session_state['site_user_email'].
+        _beta_user = None
+        if "@" in username:
+            try:
+                from dashboard.components.beta_users import authenticate as _beta_auth
+                _beta_user = _beta_auth(username.strip(), pw)
+            except Exception:
+                _beta_user = None
+        if _beta_user:
+            ip = _get_client_ip()
+            # Rich beta-login email: login event + activity
+            # summary since the user's previous login.
+            _send_beta_login_email(_beta_user, "beta", ip)
+            _clear_user_session_state()
+            st.session_state["site_authenticated"] = True
+            st.session_state["site_admin"]         = False
+            st.session_state["site_user"]          = (
+                _beta_user.get("name") or _beta_user.get("email"))
+            # Critical: this enables per-user activity tracking
+            st.session_state["site_user_email"]    = _beta_user.get("email")
+            st.session_state["site_user_id"]       = _beta_user.get("id")
+            st.query_params["auth"] = _auth_token(
+                f"beta:{_beta_user.get('email')}")
+            _redirect_to_home()
+        else:
+            st.error("That name and password don't match.")
+
+
+def _sign_in_section(page_slug: str, email: str, enabled_pages: dict) -> None:
+    """Subscriber-email login to one enabled page."""
+    _email_clean = email.strip().lower()
+    if "@" not in _email_clean:
+        st.error("Enter a valid email address.")
+    elif check_email_for_page(_email_clean, page_slug):
+        ip = _get_client_ip()
+        _send_login_email(_email_clean, "(email)", f"page:{page_slug}", ip)
+        _clear_user_session_state()
+        st.session_state["site_authenticated"] = True
+        st.session_state["site_admin"]         = False
+        st.session_state["site_user"]          = _email_clean
+        st.session_state["page_lock"]          = page_slug
+        st.query_params["auth"] = _auth_token(f"page:{page_slug}")
+        st.rerun()   # rerun → password_gate step 3 sends them to the page
+    else:
+        _pname = enabled_pages.get(page_slug, {}).get("display_name", page_slug)
+        st.error(
+            f"**{email}** is not on the approved list for **{_pname}**. "
+            "Check the address you subscribed with, or subscribe below."
+        )
+
+
+def _render_sign_in() -> None:
+    """The signed-out screen: brand, sign-in card, and the way in for
+    people who aren't users yet (Beta Signup and Subscribe)."""
+    try:
+        from dashboard.components.header import inject_global_css
+        inject_global_css()
+    except Exception:
+        pass
+    st.markdown(_SIGN_IN_CSS, unsafe_allow_html=True)
+
+    _, col, _ = st.columns([1, 1.15, 1])
+    with col:
+        _logo = _logo_data_uri()
+        st.markdown(
+            "<div class='mm-signin-brand'>"
+            + (f"<img src='{_logo}' alt='Macro Manv'>" if _logo else "")
+            + "<h1>Rates Dashboard</h1>"
+            "<p>Sign in to your account</p>"
+            "</div>",
+            unsafe_allow_html=True,
+        )
+
         _pea = load_page_email_access()
         _enabled_pages = {k: v for k, v in _pea.items() if v.get("enabled")}
-        _mode_opts = ["🔑 Full Dashboard"]
+
+        def _full_form() -> None:
+            with st.form("site_gate", clear_on_submit=False, border=False):
+                username = st.text_input(
+                    "Name or beta email", placeholder="Jane Smith or jane@firm.com")
+                pw = st.text_input("Password", type="password", placeholder="Password")
+                if st.form_submit_button("Sign in", use_container_width=True, type="primary"):
+                    _sign_in_full(username, pw)
+
         if _enabled_pages:
-            _mode_opts.append("📄 Specific Section")
-        _mode = st.radio("Access mode", _mode_opts, horizontal=True, key="_login_mode",
-                         label_visibility="collapsed")
-        st.write("")
-
-        if _mode == "🔑 Full Dashboard":
-            # ── Standard username + password ─────────────────────────────────
-            with st.form("site_gate", clear_on_submit=False):
-                username = st.text_input("Username", placeholder="Enter your name")
-                pw = st.text_input("Password", type="password", placeholder="Enter password")
-                if st.form_submit_button("Log in", use_container_width=True, type="primary"):
-                    if not username.strip():
-                        st.error("Please enter a username.")
-                    elif pw == ADMIN_PASSWORD or (
-                            ADMIN_BACKUP_CODE and pw == ADMIN_BACKUP_CODE):
-                        ip = _get_client_ip()
-                        # Distinguish backup-code logins in the audit email
-                        # so you see immediately if the recovery path was used.
-                        _role = ("admin (BACKUP CODE)"
-                                  if ADMIN_BACKUP_CODE and pw == ADMIN_BACKUP_CODE
-                                  else "admin")
-                        _send_login_email(username.strip(), pw, _role, ip)
-                        _clear_user_session_state()
-                        st.session_state["site_authenticated"] = True
-                        st.session_state["site_admin"]         = True
-                        st.session_state["site_user"]          = username.strip()
-                        st.query_params["auth"] = _auth_token("admin")
-                        _redirect_to_home()
-                    elif pw in VIEWER_PASSWORDS:
-                        ip = _get_client_ip()
-                        _send_login_email(username.strip(), pw, "viewer", ip)
-                        _clear_user_session_state()
-                        st.session_state["site_authenticated"] = True
-                        st.session_state["site_admin"]         = False
-                        st.session_state["site_user"]          = username.strip()
-                        st.query_params["auth"] = _auth_token("viewer")
-                        _redirect_to_home()
-                    elif pw in PAGE_PASSWORDS_MAP:
-                        _slug = PAGE_PASSWORDS_MAP[pw]
-                        ip = _get_client_ip()
-                        _send_login_email(username.strip(), pw, f"page:{_slug}", ip)
-                        _clear_user_session_state()
-                        st.session_state["site_authenticated"] = True
-                        st.session_state["site_admin"]         = False
-                        st.session_state["site_user"]          = username.strip()
-                        st.session_state["page_lock"]          = _slug
-                        st.query_params["auth"] = _auth_token(f"page:{_slug}")
-                        st.rerun()   # page-specific: stay on the chosen page
-                    else:
-                        # Last-resort: try the beta-user store. Username is
-                        # treated as email when it contains '@'. This is the
-                        # path approved beta testers use to log in — gives
-                        # them viewer-equivalent access PLUS turns on
-                        # activity tracking via st.session_state['site_user_email'].
-                        _beta_user = None
-                        if "@" in username:
-                            try:
-                                from dashboard.components.beta_users import authenticate as _beta_auth
-                                _beta_user = _beta_auth(username.strip(), pw)
-                            except Exception:
-                                _beta_user = None
-                        if _beta_user:
-                            ip = _get_client_ip()
-                            # Rich beta-login email: login event + activity
-                            # summary since the user's previous login.
-                            _send_beta_login_email(_beta_user, "beta", ip)
-                            _clear_user_session_state()
-                            st.session_state["site_authenticated"] = True
-                            st.session_state["site_admin"]         = False
-                            st.session_state["site_user"]          = (
-                                _beta_user.get("name") or _beta_user.get("email"))
-                            # Critical: this enables per-user activity tracking
-                            st.session_state["site_user_email"]    = _beta_user.get("email")
-                            st.session_state["site_user_id"]       = _beta_user.get("id")
-                            st.query_params["auth"] = _auth_token(
-                                f"beta:{_beta_user.get('email')}")
-                            _redirect_to_home()
-                        else:
-                            st.error("Incorrect password.")
-
+            tab_full, tab_section = st.tabs(["Dashboard", "Single section"])
+            with tab_full:
+                _full_form()
+            with tab_section:
+                _page_opts = list(_enabled_pages.keys())
+                _fmt = lambda k: _enabled_pages[k]["display_name"]
+                with st.form("email_gate", clear_on_submit=False, border=False):
+                    _page_slug = st.selectbox("Section", options=_page_opts, format_func=_fmt)
+                    _email_in = st.text_input(
+                        "Subscriber email",
+                        placeholder="you@example.com",
+                        help="The address you subscribe to Macro Manv with.",
+                    )
+                    if st.form_submit_button("Continue", use_container_width=True, type="primary"):
+                        _sign_in_section(_page_slug, _email_in, _enabled_pages)
         else:
-            # ── Email-based single-page access ────────────────────────────────
-            _page_opts = list(_enabled_pages.keys())
-            _fmt = lambda k: f"{_enabled_pages[k].get('icon','')}  {_enabled_pages[k]['display_name']}"
-            with st.form("email_gate", clear_on_submit=False):
-                _page_slug = st.selectbox(
-                    "Which section?",
-                    options=_page_opts,
-                    format_func=_fmt,
-                )
-                _email_in = st.text_input(
-                    "Your email address",
-                    placeholder="you@example.com",
-                    help="Enter the email address you used to subscribe to Macro Manv.",
-                )
-                if st.form_submit_button("Get Access →", use_container_width=True, type="primary"):
-                    _email_clean = _email_in.strip().lower()
-                    if "@" not in _email_clean:
-                        st.error("Please enter a valid email address.")
-                    elif check_email_for_page(_email_clean, _page_slug):
-                        ip = _get_client_ip()
-                        _send_login_email(_email_clean, "(email)", f"page:{_page_slug}", ip)
-                        _clear_user_session_state()
-                        st.session_state["site_authenticated"] = True
-                        st.session_state["site_admin"]         = False
-                        st.session_state["site_user"]          = _email_clean
-                        st.session_state["page_lock"]          = _page_slug
-                        st.query_params["auth"] = _auth_token(f"page:{_page_slug}")
-                        st.rerun()   # rerun → step 3 above redirects to correct page
-                    else:
-                        _pname = _enabled_pages.get(_page_slug, {}).get("display_name", _page_slug)
-                        st.error(
-                            f"**{_email_in}** is not on the approved list for **{_pname}**. "
-                            "Check your email or "
-                            "[subscribe to Macro Manv](https://macromanv.substack.com)."
-                        )
+            _full_form()
 
-        st.page_link("pages/14_User_Guide.py", label="📖 How to use", use_container_width=True)
-    st.stop()
+        # ── Not a user yet ──────────────────────────────────────────────
+        st.markdown("<div class='mm-signin-or'>New to Macro Manv?</div>",
+                    unsafe_allow_html=True)
+        b1, b2 = st.columns(2)
+        with b1:
+            if st.button("Apply for the beta", use_container_width=True,
+                         icon=":material/how_to_reg:", key="_signin_beta"):
+                st.switch_page("views/50_Beta_Signup.py")
+        with b2:
+            if st.button("Subscribe", use_container_width=True,
+                         icon=":material/workspace_premium:", key="_signin_subscribe"):
+                st.switch_page("views/52_Subscribe.py")
+
+        st.markdown(
+            "<div class='mm-signin-foot'>"
+            "<a href='/Methodology' target='_self'>Methodology</a>"
+            "&nbsp;&nbsp;·&nbsp;&nbsp;"
+            "<a href='/User_Guide' target='_self'>User guide</a>"
+            "&nbsp;&nbsp;·&nbsp;&nbsp;"
+            "<a href='mailto:ratesteam@macromanv.com'>ratesteam@macromanv.com</a>"
+            "</div>",
+            unsafe_allow_html=True,
+        )
 
 
 def init_session_state() -> None:

@@ -15,21 +15,28 @@ def render_sidebar_controls(public: bool = False) -> None:
     """Render the global sidebar controls and update session state.
 
     Set public=True for pages that should NOT trigger the password gate
-    (Methodology, Glossary, etc.). The sidebar still renders so admin
-    users get their date pickers; anonymous visitors just see the same
-    sidebar without being forced to log in.
+    (Methodology). Signed-in users get the full controls there too;
+    anonymous visitors only see a Sign in link.
     """
     if not public:
         password_gate()
     init_session_state()
 
-    st.sidebar.title("⚙️ Controls")
+    # Signed-out visitors on a public page just get a way to sign in.
+    if not st.session_state.get("site_authenticated"):
+        st.sidebar.page_link("views/00_Home.py", label="Sign in", icon=":material/login:")
+        return
+
+    # ── Page search (the nav list sits above it) ────────────────────────
+    from dashboard.components.search import render_search_box
+    render_search_box()
 
     # ── Date range ──────────────────────────────────────────────────────
-    st.sidebar.subheader("📅 Date Range")
+    st.sidebar.markdown("<div class='mm-side-label'>Date range</div>",
+                        unsafe_allow_html=True)
 
     preset = st.sidebar.selectbox(
-        "Quick Select",
+        "Quick select",
         ["Custom", "3 Months", "6 Months", "9 Months", "1 Year", "2 Years", "5 Years"],
         index=4,   # default = 1 Year
     )
@@ -69,31 +76,36 @@ def render_sidebar_controls(public: bool = False) -> None:
         st.session_state.start_date = str(start)
         st.session_state.end_date   = str(end)
 
-    # ── Cache control ────────────────────────────────────────────────────
+    # ── Data & cache ─────────────────────────────────────────────────────
+    with st.sidebar.expander("Data", icon=":material/database:"):
+        st.session_state.use_cache = st.checkbox(
+            "Use disk cache", value=True,
+            help="Uncheck to force fresh data fetch from all sources.",
+        )
+        if st.button(
+            "Refresh data",
+            icon=":material/refresh:",
+            type="primary",
+            use_container_width=True,
+            disabled=not is_admin(),
+            help=None if is_admin() else "Admin only — log in with the admin password to refresh shared data.",
+        ):
+            refresh_data()
+        st.caption(f"Cache: {cache_age_str()}")
+
+    # ── Account ──────────────────────────────────────────────────────────
     st.sidebar.divider()
-    st.session_state.use_cache = st.sidebar.checkbox(
-        "Use disk cache", value=True,
-        help="Uncheck to force fresh data fetch from all sources.",
+    import html as _html
+    user_label = st.session_state.get("site_user", "") or "Guest"
+    role = ("Admin" if is_admin() else
+            "Beta" if st.session_state.get("site_user_email") else
+            "Viewer")
+    st.sidebar.markdown(
+        f"<div class='mm-side-user'>Signed in as <b>{_html.escape(user_label)}</b>"
+        f"<span class='mm-side-role'>{role}</span></div>",
+        unsafe_allow_html=True,
     )
-
-    if st.sidebar.button(
-        "🔄 Refresh Data",
-        type="primary",
-        use_container_width=True,
-        disabled=not is_admin(),
-        help=None if is_admin() else "Admin only — log in with the admin password to refresh shared data.",
-    ):
-        refresh_data()
-
-    role_tag = "👑 admin" if is_admin() else "👁️ viewer"
-    st.sidebar.caption(f"Cache: {cache_age_str()}  ·  {role_tag}")
-
-    # ── Auth / Logout ─────────────────────────────────────────────────────
-    st.sidebar.divider()
-    user_label = st.session_state.get("site_user", "")
-    if user_label:
-        st.sidebar.caption(f"👤 Logged in as **{user_label}**")
-    if st.sidebar.button("🚪 Log Out", use_container_width=True):
+    if st.sidebar.button("Log out", icon=":material/logout:", use_container_width=True):
         # Capture session info BEFORE wiping state — needed for the
         # logout email so we can compute session length + summary.
         from dashboard.state import _send_logout_email
@@ -125,18 +137,4 @@ def render_sidebar_controls(public: bool = False) -> None:
             st.query_params.clear()
         except Exception:
             pass
-        st.rerun()
-
-    # ── Page search ───────────────────────────────────────────────────────
-    from dashboard.components.search import render_search_box
-    render_search_box()
-
-    # ── Info ─────────────────────────────────────────────────────────────
-    st.sidebar.divider()
-    st.sidebar.caption(
-        "**Data Sources**\n"
-        "- US Treasury: treasury.gov\n"
-        "- SOFR Swaps: FRED (ICE)\n"
-        "- Credit Spreads: FRED (ICE BofA)\n"
-        "- Macro: FRED (Federal Reserve)"
-    )
+        st.switch_page("views/00_Home.py")

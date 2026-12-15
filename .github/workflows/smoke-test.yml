@@ -49,7 +49,7 @@ jobs:
           import os, sys, glob, importlib.util
           sys.path.insert(0, ".")
           fail = []
-          for p in sorted(glob.glob("dashboard/pages/*.py")):
+          for p in sorted(glob.glob("dashboard/views/*.py")):
               spec = importlib.util.spec_from_file_location("pg_" + p, p)
               mod = importlib.util.module_from_spec(spec)
               try:
@@ -67,7 +67,7 @@ jobs:
               for p, t, m in fail:
                   print(f"FAIL {p}  [{t}]  {m}")
               sys.exit(1)
-          print(f"All {len(glob.glob('dashboard/pages/*.py'))} pages import cleanly.")
+          print(f"All {len(glob.glob('dashboard/views/*.py'))} pages import cleanly.")
           PY
 
       - name: Verify OpenBB wrapper imports

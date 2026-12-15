@@ -24,6 +24,16 @@ from dashboard.components.stripe_integration import (
 
 st.set_page_config(page_title="Subscribe", page_icon="💎", layout="centered")
 
+# Shared styling, and a way back for people who arrived from the sign-in screen.
+from dashboard.components.header import inject_global_css
+inject_global_css()
+st.page_link(
+    "views/00_Home.py",
+    label=("Back to the dashboard" if st.session_state.get("site_authenticated")
+           else "Back to sign in"),
+    icon=":material/arrow_back:",
+)
+
 st.title("💎 Subscribe to Macro Manv Pro")
 st.markdown(
     '<p style="color:#94a8c9;font-size:15px;margin-top:-4px;">'

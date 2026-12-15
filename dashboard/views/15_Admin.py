@@ -200,7 +200,7 @@ with tabs[0]:
             _c1, _c2 = st.columns([3, 1])
             with _c1:
                 st.markdown(
-                    f"Slug: `{slug}` · URL: `pages/{slug}.py`"
+                    f"Slug: `{slug}` · URL: `views/{slug}.py`"
                 )
             with _c2:
                 new_enabled = st.toggle(

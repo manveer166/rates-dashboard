@@ -4,7 +4,8 @@ Streamlit doesn't index pages for search, so we maintain a curated index
 keyed by URL path with a list of search terms.  Match is case-insensitive
 substring matching across label + keywords.
 
-Add a new entry to PAGE_INDEX whenever you add a new page.
+Every page in dashboard/nav.py is searchable by title; add an entry to
+PAGE_INDEX to give a page extra keywords.
 """
 
 from __future__ import annotations
@@ -99,40 +100,38 @@ def _match(query: str, label: str, keywords: list[str]) -> int:
 
 
 def render_search_box() -> None:
-    """Render the sidebar search box.  Shows up to 6 best matches as page_links."""
-    from dashboard.state import auth_query_string
+    """Render the sidebar search box. Shows up to 6 best matches as in-app links."""
+    from dashboard.nav import HOME, can_see
+    from dashboard.state import is_admin
 
-    st.sidebar.divider()
     q = st.sidebar.text_input(
-        "🔎 Search pages",
-        placeholder="e.g. 'carry', 'tips', 'pca'…",
+        "Search pages",
+        placeholder="Search pages — carry, tips, pca…",
         key="_global_search_q",
-        label_visibility="visible",
+        label_visibility="collapsed",
     )
     if not q.strip():
         return
 
-    qs = auth_query_string()  # preserve auth token across navigation
+    from dashboard.nav import ALL_PAGES
+
+    admin = is_admin()
+    keywords = {url.lstrip("/"): (label, kw) for label, url, _e, kw in PAGE_INDEX}
     scored = []
-    for label, url, emoji, kw in PAGE_INDEX:
-        score = _match(q, label, kw)
+    for page in ALL_PAGES:
+        if not can_see(page, admin):
+            continue
+        label, kw = keywords.get(page.url_path if page is not HOME else "",
+                                 (page.title, []))
+        score = max(_match(q, label, kw), _match(q, page.title, kw))
         if score:
-            scored.append((score, label, url, emoji))
-    scored.sort(reverse=True)
+            scored.append((score, page.title, page))
+    scored.sort(key=lambda t: -t[0])
 
     if not scored:
-        st.sidebar.caption("_No pages matched._")
+        st.sidebar.caption("No pages matched.")
         return
 
-    st.sidebar.caption(f"**{len(scored)} match{'es' if len(scored) != 1 else ''}**")
-    for _score, label, url, emoji in scored[:6]:
-        # Use a styled markdown link rather than st.page_link so we can
-        # append the auth query string and survive a hard reload.
-        st.sidebar.markdown(
-            f'<a href="{url}{qs}" target="_self" '
-            f'style="display:block;padding:6px 10px;margin:3px 0;'
-            f'background:#122340;border-left:3px solid #4fc3f7;'
-            f'border-radius:4px;color:#e8eef9;text-decoration:none;'
-            f'font-size:13px">{emoji} {label}</a>',
-            unsafe_allow_html=True,
-        )
+    for _score, label, page in scored[:6]:
+        # st.page_link switches page inside the session, so the login holds.
+        st.sidebar.page_link(page.file, label=page.title, icon=page.icon)
