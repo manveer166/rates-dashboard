@@ -311,7 +311,7 @@ def _clear_user_session_state() -> None:
     keep = {
         # Auth markers being set right after this call:
         "site_authenticated", "site_admin", "site_user",
-        "site_user_email", "site_user_id", "page_lock",
+        "site_user_email", "site_user_id", "page_lock", "site_role",
     }
     for k in list(st.session_state.keys()):
         if k not in keep:
@@ -323,6 +323,17 @@ def _clear_user_session_state() -> None:
     st.session_state["session_started_at"] = (
         datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
     )
+
+
+def _log_login(who: str, role: str, ip: str) -> None:
+    """One 'login' event in the activity log for every sign-in, so the admin Users page sees every
+    reader (and every admin sign-in). Never blocks or breaks the login."""
+    st.session_state["site_role"] = role
+    try:
+        from dashboard.components.beta_users import log_activity
+        log_activity(who, "Login", action="login", extra={"role": role, "ip": ip})
+    except Exception:
+        pass
 
 
 def _redirect_to_home() -> None:
@@ -590,6 +601,54 @@ def _restore_auth_from_query_params() -> bool:
     return False
 
 
+def _desk_app_session() -> bool:
+    """The Macro Manv Mac app starts its own copy of the dashboard with MACROMANV_DESK=1, listening only on
+    127.0.0.1, so that copy opens as admin with no login. The public site never has the flag, and a request
+    must also arrive addressed to this machine."""
+    import os
+    if os.environ.get("MACROMANV_DESK") != "1":
+        return False
+    try:
+        host = (st.context.headers.get("Host") or "").split(":")[0]
+    except Exception:
+        return False
+    if host in ("localhost", "127.0.0.1"):
+        return True
+    # The phone's copy (desk_app/desk_server.py) listens on the Mac's Tailscale address only, and opens as
+    # admin only for a URL carrying the phone's pairing code. Without the code it is the normal login.
+    wants = [os.environ.get("MACROMANV_DESK_TOKEN", "")]
+    devices_file = os.environ.get("MACROMANV_DESK_DEVICES", "")
+    if devices_file:  # one code per phone or profile (desk_app/desk_server.py devices.json)
+        try:
+            import json as _json
+            with open(devices_file) as f:
+                wants += [d.get("code", "") for d in _json.load(f).get("devices", [])]
+        except Exception:
+            pass
+    try:
+        got = str(st.query_params.get("desk", "") or "").strip().upper()
+    except Exception:
+        got = ""
+    import hmac as _hmac
+    return bool(got) and any(w and _hmac.compare_digest(got, w.strip().upper()) for w in wants)
+
+
+def ensure_session_auth() -> bool:
+    """Sign a fresh session in from what the request carries: an ?auth= token, or the Macro Manv Mac
+    app's own copy, which always opens as admin. Called by the sidebar router (dashboard/nav.py) before
+    it decides what to list, and by password_gate. Returns whether the session is signed in."""
+    if not st.session_state.get("site_authenticated"):
+        _restore_auth_from_query_params()
+    if not st.session_state.get("site_authenticated") and _desk_app_session():
+        import os
+        st.session_state["site_authenticated"] = True
+        st.session_state["site_admin"] = True
+        st.session_state["desk_session"] = True   # the sidebar shows no Log out on the desk
+        if not st.session_state.get("site_user"):
+            st.session_state["site_user"] = os.environ.get("MACROMANV_DESK_USER", "Manveer")
+    return bool(st.session_state.get("site_authenticated"))
+
+
 def password_gate() -> None:
     """Block the entire app until the user enters a valid password.
 
@@ -610,9 +669,8 @@ def password_gate() -> None:
         except Exception:
             _current_slug = ""
 
-    # ── 2. Restore auth from URL token if session is fresh ───────────────────
-    if not st.session_state.get("site_authenticated"):
-        _restore_auth_from_query_params()
+    # ── 2. Restore auth from URL token, or the Mac app's own copy ────────────
+    ensure_session_auth()
 
     # ── 3. If authenticated, enforce page lock then return ───────────────────
     if st.session_state.get("site_authenticated"):
@@ -718,6 +776,7 @@ def _sign_in_full(username: str, pw: str) -> None:
         st.session_state["site_authenticated"] = True
         st.session_state["site_admin"]         = True
         st.session_state["site_user"]          = username.strip()
+        _log_login(username.strip(), _role, ip)
         st.query_params["auth"] = _auth_token("admin")
         _redirect_to_home()
     elif pw in VIEWER_PASSWORDS:
@@ -727,6 +786,7 @@ def _sign_in_full(username: str, pw: str) -> None:
         st.session_state["site_authenticated"] = True
         st.session_state["site_admin"]         = False
         st.session_state["site_user"]          = username.strip()
+        _log_login(username.strip(), "viewer", ip)
         st.query_params["auth"] = _auth_token("viewer")
         _redirect_to_home()
     elif pw in PAGE_PASSWORDS_MAP:
@@ -738,6 +798,7 @@ def _sign_in_full(username: str, pw: str) -> None:
         st.session_state["site_admin"]         = False
         st.session_state["site_user"]          = username.strip()
         st.session_state["page_lock"]          = _slug
+        _log_login(username.strip(), f"page:{_slug}", ip)
         st.query_params["auth"] = _auth_token(f"page:{_slug}")
         st.rerun()   # page-specific: stay on the chosen page
     else:
@@ -766,6 +827,7 @@ def _sign_in_full(username: str, pw: str) -> None:
             # Critical: this enables per-user activity tracking
             st.session_state["site_user_email"]    = _beta_user.get("email")
             st.session_state["site_user_id"]       = _beta_user.get("id")
+            _log_login(_beta_user.get("email"), "beta", ip)
             st.query_params["auth"] = _auth_token(
                 f"beta:{_beta_user.get('email')}")
             _redirect_to_home()
@@ -786,6 +848,7 @@ def _sign_in_section(page_slug: str, email: str, enabled_pages: dict) -> None:
         st.session_state["site_admin"]         = False
         st.session_state["site_user"]          = _email_clean
         st.session_state["page_lock"]          = page_slug
+        _log_login(_email_clean, f"email:{page_slug}", ip)
         st.query_params["auth"] = _auth_token(f"page:{page_slug}")
         st.rerun()   # rerun → password_gate step 3 sends them to the page
     else:
@@ -944,8 +1007,9 @@ MAX_CACHE_AGE_HOURS = 20.0  # older than this and the next page load refetches
 
 def get_master_df(force_network: bool = False) -> pd.DataFrame:
     """
-    Fast path: disk parquet in <100ms.
-    Network path: only on force_network=True or no cache.
+    Fast path: disk parquet in <100ms, while it is less than MAX_CACHE_AGE_HOURS old.
+    Network path: on force_network=True, when there is no cache, or when the cache is stale. A failed fetch
+    falls back to the saved prices rather than an empty page.
     """
     if force_network:
         _load_from_disk.clear()

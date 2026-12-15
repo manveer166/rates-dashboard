@@ -77,12 +77,19 @@ class OUFit:
 
 def fit_ou(series: pd.Series,
            window_days: int = 252,
-           horizon_days: int = 21) -> OUFit:
+           horizon_days: int = 21,
+           noise_var: float = 0.0) -> OUFit:
     """Fit an OU process to the tail of `series` and report fit + forecast.
 
     series:       any indexed numeric series (yields, spreads, flies)
     window_days:  use the last N observations for the fit (default 252)
     horizon_days: forecast horizon for expected_move_h (default 21 = ~1M)
+    noise_var:    variance of independent measurement noise on each observation, in
+                  the series' own units squared (0 = none). Yields published rounded to
+                  the basis point carry such noise; it leaves the lag-1 covariance alone
+                  but inflates the variance, which biases the AR(1) slope towards zero and
+                  makes the half-life read too short. The slope is corrected by taking the
+                  noise out of the variance (the errors-in-variables estimator).
 
     Returns an OUFit with sensible fallbacks if data is too sparse or the
     fit comes back non-mean-reverting.
@@ -106,6 +113,8 @@ def fit_ou(series: pd.Series,
     var_x  = float(np.mean((x_prev - mean_prev) ** 2))
     if var_x <= 0:
         return _empty_fit(float(s.iloc[-1]), horizon_days)
+    if noise_var and noise_var > 0:
+        var_x = max(var_x - float(noise_var), 0.5 * var_x)   # never take out more than half
     b = cov_xy / var_x
     c = mean_curr - b * mean_prev
 

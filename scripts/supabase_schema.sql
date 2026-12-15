@@ -30,6 +30,11 @@ CREATE INDEX IF NOT EXISTS idx_beta_activity_ts_desc
 CREATE INDEX IF NOT EXISTS idx_beta_activity_user_ts
     ON beta_activity (user_email, ts DESC);
 
+-- Lock the table to the dashboard's own key. With row level security on
+-- and no policies, the public (anon) key can neither read nor write the
+-- table; the service key the dashboard uses is unaffected.
+ALTER TABLE beta_activity ENABLE ROW LEVEL SECURITY;
+
 
 -- ───────────────────────────────────────────────────────────────────────
 -- Sanity-check query (run after dashboard fires its first event):

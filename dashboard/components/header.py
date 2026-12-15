@@ -85,7 +85,9 @@ def inject_global_css() -> None:
     .stApp { background: var(--c-bg-0); }
     [data-testid="stHeader"] { background: rgba(10, 22, 40, 0.80); backdrop-filter: blur(8px); }
     [data-testid="stAppViewContainer"] > .main { background: var(--c-bg-0); }
-    [data-testid="block-container"], [data-testid="stMainBlockContainer"] { padding-top: 4rem !important; padding-bottom: 32px !important; }
+    [data-testid="block-container"] { padding-top: 24px !important; padding-bottom: 32px !important; }
+    /* Streamlit 1.4x+ renamed the main container; without this the page opens on ~6rem of empty space */
+    [data-testid="stMainBlockContainer"] { padding-top: 3.6rem !important; padding-bottom: 32px !important; }
 
     [data-testid="stSidebar"] {
         background: var(--c-bg-1);
@@ -262,12 +264,12 @@ def _inject_mobile_css() -> None:
         <style>
         /* === Tablet & smaller (<= 1024px) ===================================== */
         @media (max-width: 1024px) {
-            section.main .block-container { padding: 1rem 1rem 4rem !important; }
+            section.main .block-container, [data-testid="stMainBlockContainer"] { padding: 1rem 1rem 4rem !important; }
         }
 
         /* === Mobile (<= 768px) =============================================== */
         @media (max-width: 768px) {
-            section.main .block-container { padding: 0.75rem 0.75rem 4rem !important; }
+            section.main .block-container, [data-testid="stMainBlockContainer"] { padding: 0.75rem 0.75rem 4rem !important; }
             h1 { font-size: 1.5rem !important; }
             h2 { font-size: 1.2rem !important; }
             h3 { font-size: 1.05rem !important; }
@@ -291,7 +293,7 @@ def _inject_mobile_css() -> None:
 
         /* === Narrow phones (<= 480px) ======================================== */
         @media (max-width: 480px) {
-            section.main .block-container { padding: 0.5rem 0.5rem 3rem !important; }
+            section.main .block-container, [data-testid="stMainBlockContainer"] { padding: 0.5rem 0.5rem 3rem !important; }
             h1 { font-size: 1.25rem !important; }
             /* Hide emoji-only labels to save horizontal space */
             div[data-testid="stDataFrame"] { font-size: 11px !important; }
@@ -353,10 +355,11 @@ def render_page_header(current: str = "Home") -> None:
     # user, if any. Silently no-ops for anonymous or admin sessions so we
     # don't pollute the activity log with admin browsing.
     try:
-        email = st.session_state.get("site_user_email")
-        if email and not st.session_state.get("site_admin"):
+        who = st.session_state.get("site_user_email") or st.session_state.get("site_user")
+        if who and not st.session_state.get("site_admin"):
             from dashboard.components.beta_users import log_activity
-            log_activity(email, current, action="view")
+            role = st.session_state.get("site_role")
+            log_activity(who, current, action="view", extra={"role": role} if role else None)
     except Exception:
         # Tracking must never break a page render.
         pass

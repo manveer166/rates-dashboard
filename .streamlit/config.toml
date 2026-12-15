@@ -14,3 +14,8 @@ textColor               = "#e8eef9"   # cool off-white
 
 [browser]
 gatherUsageStats = false
+
+[client]
+# The local Deploy button is hidden: the public app deploys from GitHub, not from here.
+# Leave showSidebarNavigation at its default: the sidebar page list (dashboard/nav.py) is the menu.
+toolbarMode = "minimal"

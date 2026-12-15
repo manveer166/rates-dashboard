@@ -100,6 +100,18 @@ SECTIONS: list[tuple[str, list[NavPage]]] = [
         NavPage("views/33_Auction_Tracker.py", "Auctions",        ":material/gavel:"),
         NavPage("views/09_CTA_Positioning.py", "CTA Positioning", ":material/swap_vert:"),
     ]),
+    ("Agents", [
+        NavPage("views/60_Agents.py",            "All agents",          ":material/smart_toy:"),
+        NavPage("views/69_Book.py",              "The Book",            ":material/library_books:"),
+        NavPage("views/61_Agent_Singh.py",       "Macro M-Singh",       ":material/article:"),
+        NavPage("views/62_Agent_Librarian.py",   "Macro M-Librarian",   ":material/local_library:"),
+        NavPage("views/63_Agent_Watcher.py",     "Macro M-Watcher",     ":material/visibility:"),
+        NavPage("views/64_Agent_Shield.py",      "Macro M-Shield",      ":material/shield:"),
+        NavPage("views/65_Agent_Auctioneer.py",  "Macro M-Auctioneer",  ":material/grading:"),
+        NavPage("views/66_Agent_Pulse.py",       "Macro M-Pulse",       ":material/monitor_heart:"),
+        NavPage("views/67_Agent_Week_Ahead.py",  "Macro M-Weekly",      ":material/date_range:"),
+        NavPage("views/68_Agent_Post_mortem.py", "Macro M-Post-mortem", ":material/query_stats:"),
+    ]),
     ("Help", [
         NavPage("views/45_Pricing.py",         "Pricing",         ":material/sell:"),
         NavPage("views/48_Methodology.py",     "Methodology",     ":material/functions:"),
@@ -115,6 +127,7 @@ SECTIONS: list[tuple[str, list[NavPage]]] = [
     ]),
     ("Admin", [
         NavPage("views/15_Admin.py",              "Admin",              ":material/admin_panel_settings:", ADMIN),
+        NavPage("views/54_Users.py",              "Users",              ":material/group:",                ADMIN),
         NavPage("views/51_Beta_Admin.py",         "Beta Admin",         ":material/how_to_reg:",           ADMIN),
         NavPage("views/53_Subscription_Admin.py", "Subscription Admin", ":material/credit_card:",          ADMIN),
         NavPage("views/22_Subscriber_Growth.py",  "Subscriber Growth",  ":material/group_add:",            ADMIN),
@@ -153,12 +166,9 @@ def _keep_auth_in_url() -> None:
 
 def build_navigation():
     """Register every page and return the one to run. Call once per run."""
-    from dashboard.state import _restore_auth_from_query_params, is_admin
+    from dashboard.state import ensure_session_auth, is_admin
 
-    if not st.session_state.get("site_authenticated"):
-        _restore_auth_from_query_params()
-
-    authed = bool(st.session_state.get("site_authenticated"))
+    authed = ensure_session_auth()
     admin = authed and is_admin()
     page_locked = bool(st.session_state.get("page_lock"))
     show_sidebar = authed and not page_locked
@@ -185,7 +195,8 @@ def build_navigation():
             link=None,
             icon_image=str(ASSETS / "mm_mark_dark.png"),
         )
-        _keep_auth_in_url()
+        if not st.session_state.get("desk_session"):  # the desk signs itself in
+            _keep_auth_in_url()
 
     pg = st.navigation(nav, position="sidebar" if show_sidebar else "hidden", expanded=True)
 

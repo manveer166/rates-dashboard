@@ -13,6 +13,12 @@ Uses the fixed_income library to provide interactive analysis:
   8. Portfolio (Beta/Frontier/Sharpe)
   9. Weekly Tables
  10. Custom Trade Builder
+ 11. Composite Score Explorer
+ 12. Forward Efficient Frontier
+ 13. Vol, Vol of Vol & Correlation
+ 14. Hedged Historical Pricer
+ 15. Conditional Curves (HV)
+ 16. Breakevens vs Oil
 """
 
 import sys
@@ -125,14 +131,21 @@ section = st.selectbox("Analysis Section", [
     "9. Weekly Update Tables",
     "10. Custom Trade Builder",
     "11. Composite Score Explorer",
+    "12. Forward Efficient Frontier",
+    "13. Vol, Vol of Vol & Correlation",
+    "14. Hedged Historical Pricer",
+    "15. Conditional Curves (HV)",
+    "16. Breakevens vs Oil",
 ], index=0)
+# match on the number before the dot: startswith("1") also caught 10, 11 and up
+_sec = section.split(".", 1)[0]
 
 st.divider()
 
 # ═══════════════════════════════════════════════════════════════════════════
 # 0. TRADE SCANNER — main analysis page
 # ═══════════════════════════════════════════════════════════════════════════
-if section.startswith("0"):
+if _sec == "0":
     st.subheader("Trade Scanner")
     st.caption(
         "All outright, DV01 curve (1:1), DV01 fly (1:2:1), "
@@ -948,7 +961,7 @@ if section.startswith("0"):
 # ═══════════════════════════════════════════════════════════════════════════
 # 1. Z-SCORE ANALYSIS
 # ═══════════════════════════════════════════════════════════════════════════
-elif section.startswith("1"):
+elif _sec == "1":
     avail_tenors = [t for t in ALL_TENORS if _col(df, t)]
     rdf = rate_df_multi(df, avail_tenors)
 
@@ -998,7 +1011,7 @@ elif section.startswith("1"):
 # ═══════════════════════════════════════════════════════════════════════════
 # 2. CARRY & ROLLDOWN
 # ═══════════════════════════════════════════════════════════════════════════
-elif section.startswith("2"):
+elif _sec == "2":
     st.subheader("Outright Carry & Rolldown")
     hold = st.select_slider("Holding period (months)", [1, 3, 6], value=1)
 
@@ -1052,7 +1065,7 @@ elif section.startswith("2"):
 # ═══════════════════════════════════════════════════════════════════════════
 # 3. TRADE BOOK
 # ═══════════════════════════════════════════════════════════════════════════
-elif section.startswith("3"):
+elif _sec == "3":
     st.subheader("Trade Book")
     avail = [t for t in ["2Y","3Y","5Y","7Y","10Y","20Y","30Y"] if _col(df, t)]
     rdf = rate_df_multi(df, avail)
@@ -1074,7 +1087,7 @@ elif section.startswith("3"):
 # ═══════════════════════════════════════════════════════════════════════════
 # 4. BOND ANALYTICS
 # ═══════════════════════════════════════════════════════════════════════════
-elif section.startswith("4"):
+elif _sec == "4":
     st.subheader("Bond Calculator")
     c1, c2, c3, c4 = st.columns(4)
     with c1:
@@ -1121,7 +1134,7 @@ elif section.startswith("4"):
 # ═══════════════════════════════════════════════════════════════════════════
 # 5. SPREAD OPTIONS
 # ═══════════════════════════════════════════════════════════════════════════
-elif section.startswith("5"):
+elif _sec == "5":
     st.subheader("Spread Option Pricing")
     avail = [t for t in ALL_TENORS if _col(df, t)]
     c1, c2, c3, c4 = st.columns(4)
@@ -1181,7 +1194,7 @@ elif section.startswith("5"):
 # ═══════════════════════════════════════════════════════════════════════════
 # 6. WEDGE ANALYSIS
 # ═══════════════════════════════════════════════════════════════════════════
-elif section.startswith("6"):
+elif _sec == "6":
     st.subheader("Wedge Grid (bps)")
     st.caption("Wedge = forward swap rate − spot swap rate. Positive = curve pricing in a rate rise.")
 
@@ -1221,7 +1234,7 @@ elif section.startswith("6"):
 # ═══════════════════════════════════════════════════════════════════════════
 # 7. SWAPTIONS
 # ═══════════════════════════════════════════════════════════════════════════
-elif section.startswith("7"):
+elif _sec == "7":
     st.subheader("Swaption Pricer")
     t_list = sorted([(fi.TENOR_YEARS[t], curve[t]) for t in curve if t in fi.TENOR_YEARS])
     c_tenors = [x[0] for x in t_list]
@@ -1277,7 +1290,7 @@ elif section.startswith("7"):
 # ═══════════════════════════════════════════════════════════════════════════
 # 8. PORTFOLIO ANALYTICS
 # ═══════════════════════════════════════════════════════════════════════════
-elif section.startswith("8"):
+elif _sec == "8":
     avail = [t for t in ["2Y","5Y","10Y","30Y"] if _col(df, t)]
     rdf = rate_df_multi(df, avail)
 
@@ -1349,7 +1362,7 @@ elif section.startswith("8"):
 # ═══════════════════════════════════════════════════════════════════════════
 # 9. WEEKLY UPDATE TABLES
 # ═══════════════════════════════════════════════════════════════════════════
-elif section.startswith("9"):
+elif _sec == "9":
     st.subheader("Weekly Update — OneNote Style")
 
     rate_series_dict = {t: rate_series(df, t) for t in curve.keys()}
@@ -1553,7 +1566,7 @@ elif section.startswith("9"):
 # ═══════════════════════════════════════════════════════════════════════════
 # 10. CUSTOM TRADE BUILDER
 # ═══════════════════════════════════════════════════════════════════════════
-elif section.startswith("10"):
+elif _sec == "10":
     st.subheader("Custom Trade Builder")
     avail = [t for t in ALL_TENORS if _col(df, t)]
     trade_type = st.radio("Trade Type", ["Outright", "Spread", "Butterfly"], horizontal=True)
@@ -1641,7 +1654,7 @@ elif section.startswith("10"):
 # ═══════════════════════════════════════════════════════════════════════════
 # 11. COMPOSITE SCORE EXPLORER
 # ═══════════════════════════════════════════════════════════════════════════
-if section.startswith("11"):
+if _sec == "11":
     st.subheader("Composite Score Explorer")
 
     # ── What is it? ──────────────────────────────────────────────────────
@@ -2231,6 +2244,15 @@ if section.startswith("11"):
                 font=dict(size=9, color="rgba(148,168,201,0.55)"))
             st.plotly_chart(_fig2d, use_container_width=True)
             st.caption("Bubble size ∝ |1-day move| — bigger bubble = bigger move yesterday")
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# 12–16. Forward-curve analytics (dashboard/components/frontier_sections.py)
+# ═══════════════════════════════════════════════════════════════════════════
+if _sec in ("12", "13", "14", "15", "16"):
+    from dashboard.components import frontier_sections as _bs
+    {"12": _bs.render_frontier, "13": _bs.render_vol, "14": _bs.render_hedged,
+     "15": _bs.render_conditional, "16": _bs.render_inflation}[_sec](fi, df, PLOTLY_THEME)
 
 
 # ── Code-on-data playground ────────────────────────────────────────────

@@ -14,6 +14,11 @@ wedges          Forward wedge analysis and vol-adjusted carry grids
 swaptions       Black / Bachelier / SABR swaption pricing and expected returns
 portfolio       Beta, correlation, efficient frontier, Sharpe, annual-move indicator
 table_generator OneNote-style weekly update tables (exp return, Sharpe, z-scores)
+frontier        Forward-swap efficient frontier: forwards, 1:1 curves, 1:2:1 flies, iso-vol packages,
+                gamma-adjusted carry / realised vol, opportunity set, carry vs convexity
+vol_tools       Realised vol grid, vol of vol, realised correlation, option expected return vs
+                implied, hedged historical pricer, conditional curves on historical vol
+inflation_fv    US breakevens against Brent (and the dollar): fair value, residual, z-score
 """
 
 from .utils import (
@@ -158,7 +163,12 @@ from .table_generator import (
     FLY_TRIPLETS,
 )
 
+# Forward-curve analytics (efficient frontier, realised-vol tools, breakevens vs oil):
+# used as modules, fi.frontier.run(...), fi.vol_tools.conditional_curve(...), fi.inflation_fv.fair_value(...)
+from . import frontier, vol_tools, inflation_fv  # noqa: E402
+
 __all__ = [
+    "frontier", "vol_tools", "inflation_fv",
     # utils
     "zscore", "zscore_current", "percentile_rank", "rolling_mean", "rolling_std",
     "realized_std", "annualized_vol", "summary_stats", "zscore_table",

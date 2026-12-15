@@ -68,7 +68,7 @@ upgrade CTA.
 >
 > Pro **includes** the paid Substack subscription — one checkout, one login.
 >
-> **Price: $49 / month  ·  $420 / year (save 28%)**
+> **Price: £1,000 / month, arranged directly with the rates team**
 >
 > For active rates traders who size positions, not just opinions.
 
@@ -88,12 +88,12 @@ upgrade CTA.
 
 > **Pro tier at a permanent discount, for the first 100 subscribers.**
 >
-> Same access as Pro. Price locked for life (10 years). When the rest of
-> the world pays $49 or more, you stay at $29. Direct line to Macro Manv
+> Same access as Pro. Price locked for life (10 years) at $315 a year,
+> £250 in the UK. Direct line to Macro Manv
 > — DM me whenever. Direct line to feature requests. First look at new
 > pages.
 >
-> **Price: $29 / month  ·  $290 / year (save 16%)**
+> **Price: $315 / year  ·  £250 in the UK**
 >
 > Limited to first 100 subs.
 
@@ -112,7 +112,7 @@ upgrade CTA.
   dashboard login. Pay through Substack, get instant access here.
 - **Cancel any time.** Substack handles billing — same monthly or annual
   cycle as any newsletter.
-- **Founding lock — for life.** First 100 subs at $29/mo stay there for
+- **Founding lock — for life.** First 100 subs at $315 a year stay there for
   life (10-year price guarantee on any active subscription). Rate goes up
   for everyone after slot 100, but not for you.
 

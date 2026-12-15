@@ -105,6 +105,10 @@ def render_sidebar_controls(public: bool = False) -> None:
         f"<span class='mm-side-role'>{role}</span></div>",
         unsafe_allow_html=True,
     )
+    if st.session_state.get("desk_session"):
+        # The Mac app's own copy always opens as admin, so there is nothing to log out of.
+        st.sidebar.caption("On the Macro Manv desk")
+        return
     if st.sidebar.button("Log out", icon=":material/logout:", use_container_width=True):
         # Capture session info BEFORE wiping state — needed for the
         # logout email so we can compute session length + summary.

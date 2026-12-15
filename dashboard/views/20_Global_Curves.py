@@ -71,7 +71,8 @@ if us_df.empty:
 US_TENORS = ["2Y", "3Y", "5Y", "7Y", "10Y", "20Y", "30Y"]
 EU_TENOR_MAP = {"2Y":"EU_2Y","3Y":"EU_3Y","5Y":"EU_5Y","7Y":"EU_7Y",
                 "10Y":"EU_10Y","20Y":"EU_20Y","30Y":"EU_30Y"}
-UK_TENOR_MAP = {"2Y":"UK_2Y","5Y":"UK_5Y","10Y":"UK_10Y"}
+UK_TENOR_MAP = {"2Y":"UK_2Y","3Y":"UK_3Y","5Y":"UK_5Y","7Y":"UK_7Y",
+                "10Y":"UK_10Y","20Y":"UK_20Y","30Y":"UK_30Y"}
 
 def _curve(df, tenor_map):
     if df.empty:

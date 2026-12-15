@@ -44,12 +44,14 @@ st.divider()
 
 SUB_URL_BASE = ("https://manveersahota.substack.com/subscribe"
                  "?utm_source=dashboard&utm_medium=pricing&utm_campaign=")
+# Pro (the rates dashboard, £1,000 a month) is arranged directly with the rates team
+PRO_URL = "mailto:ratesteam@macromanv.com?subject=Rates%20Dashboard%20Pro"
 
 
 def _tier_card(*, name: str, badge_color: str, tagline: str, price: str,
                 annual: str, includes_substack: bool, includes_dashboard: str,
                 bullets: list[str], cta_text: str, cta_url: str | None,
-                highlight: bool = False, limited_note: str | None = None):
+                highlight: bool = False, limited_note: str | None = None, per: str = "month"):
     """Render one tier card."""
     border = "2px solid " + badge_color if highlight else "1px solid #233e6e"
     shadow = (f"box-shadow:0 4px 16px {badge_color}25;"
@@ -133,7 +135,7 @@ def _tier_card(*, name: str, badge_color: str, tagline: str, price: str,
       </h3>
       <div style='margin:12px 0 8px'>
           <span style='color:#e8eef9;font-size:30px;font-weight:700'>{price}</span>
-          {f"<span style='color:#6a7e9e;font-size:13px;margin-left:6px'>/ month</span>" if price not in ("$0", "—") else ""}
+          {f"<span style='color:#6a7e9e;font-size:13px;margin-left:6px'>/ {per}</span>" if price not in ("$0", "—") else ""}
       </div>
       {f"<div style='color:#94a8c9;font-size:12px;margin-bottom:4px'>{annual}</div>" if annual else ""}
       {limited_html}
@@ -199,11 +201,11 @@ with c2:
 
 with c3:
     st.markdown(_tier_card(
-        name="Pro · Macro Manv",
+        name="Pro · Rates Dashboard",
         badge_color="#4fc3f7",
         tagline="The full RV research stack",
-        price="$49",
-        annual="$420 / year (save 28%)",
+        price="£1,000",
+        annual="Billed monthly · paid newsletter included",
         includes_substack=True,
         includes_dashboard="pro",
         bullets=[
@@ -216,8 +218,8 @@ with c3:
             "🧮 PCA Backtest — strategy on PCs",
             "🌊 Vol Surface — swaption grid + smile",
         ],
-        cta_text="📬 Upgrade to Pro →",
-        cta_url=SUB_URL_BASE + "pro_upgrade",
+        cta_text="📬 Reach out for Pro →",
+        cta_url=PRO_URL,
         highlight=True,
     ), unsafe_allow_html=True)
 
@@ -226,8 +228,9 @@ with c4:
         name="Founding",
         badge_color="#a78bfa",
         tagline="Pro, price-locked",
-        price="$29",
-        annual="$290 / year (save 16%)",
+        price="$315",
+        per="year",
+        annual="Billed yearly · £250 in the UK",
         includes_substack=True,
         includes_dashboard="pro",
         bullets=[
@@ -236,9 +239,9 @@ with c4:
             "💬 Direct line to Macro Manv — ask anything",
             "⚡ Direct line to feature requests",
             "🚀 First access to new pages",
-            "<i>For the first 100. Then it's $49 like everyone else.</i>",
+            "<i>For the first 100 subscribers.</i>",
         ],
-        cta_text="⚡ Lock in $29 →",
+        cta_text="⚡ Lock in $315 a year →",
         cta_url=SUB_URL_BASE + "founding",
         limited_note="LIMITED — FIRST 100 SUBSCRIBERS",
     ), unsafe_allow_html=True)
@@ -255,8 +258,8 @@ with ec1:
         """
         ### One subscription, one email
         Your Substack subscription email is also your dashboard login.
-        Pay through Substack, get instant access here. No second account
-        to manage.
+        Pay through Substack, get instant access here. Pro is arranged
+        directly with the rates team.
         """
     )
 with ec2:
@@ -272,7 +275,7 @@ with ec3:
     st.markdown(
         """
         ### Founding lock — for life
-        First 100 subscribers at the $29/mo rate **stay there for life**
+        First 100 subscribers at $315 a year **stay there for life**
         (10-year price guarantee on any active subscription). The rate
         goes up for everyone after slot 100, but not for you.
         """
@@ -316,8 +319,8 @@ matrix = [
     ("• 💬 Direct line to Macro Manv",                    "—",        "—",        "—",       "✓"),
     ("• ⚡ Direct feature-request line",                  "—",        "—",        "—",       "✓"),
     ("• 🚀 First access to new pages",                    "—",        "—",        "—",       "✓"),
-    ("**Price (monthly)**",                               "**$0**",   "**$15**",  "**$49**", "**$29**"),
-    ("**Price (annual)**",                                "—",        "$150",     "$420",    "$290"),
+    ("**Price (monthly)**",                               "**$0**",   "**$15**",  "**£1,000**", "—"),
+    ("**Price (annual)**",                                "—",        "$150",     "—",       "**$315**"),
 ]
 mdf = pd.DataFrame(matrix, columns=["Feature", "Free", "Substack",
                                        "Pro", "Founding"])

@@ -514,6 +514,15 @@ except Exception as e:
 st.divider()
 
 
+# ── The Macro M- agents: the latest from each, linking to its own page ─────
+try:
+    from dashboard.components.agents_hub import render_strip
+    render_strip()
+    st.divider()
+except Exception as e:  # the agents must never break the morning page
+    st.caption(f"Agents unavailable: {e}")
+
+
 # ── Bottom: quick-links to the deeper pages ──────────────────────────────
 st.markdown(
     "**Drill into specific pages:**  "
@@ -522,5 +531,6 @@ st.markdown(
     "[Backtester](/Backtester)  ·  "
     "[Trade Decomposition](/Trade_Decomposition)  ·  "
     "[Auctions](/Auction_Tracker)  ·  "
-    "[Rates Calendar](/Rates_Calendar)"
+    "[Rates Calendar](/Rates_Calendar)  ·  "
+    "[Agents](/Agents)"
 )
