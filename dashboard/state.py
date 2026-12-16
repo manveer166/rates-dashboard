@@ -985,7 +985,7 @@ def _handle_stripe_callback() -> None:
             st.warning(
                 f"⏳ Payment received but processing is pending: "
                 f"{result.get('message','')}  "
-                "If this persists, email manveer@macromanv.com — we keep "
+                "If this persists, email ratesteam@macromanv.com — we keep "
                 "Stripe receipts and can reconcile manually."
             )
 

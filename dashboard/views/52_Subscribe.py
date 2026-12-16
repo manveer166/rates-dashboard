@@ -52,7 +52,7 @@ if not stripe_configured():
         "💳 **Subscribe is not yet wired up.** Stripe API keys are not "
         "configured for this deployment. If you reached this page from a "
         "post promising the beta is live, please email "
-        "**manveer@macromanv.com** — the link should be working again soon."
+        "**ratesteam@macromanv.com** — the link should be working again soon."
     )
     st.caption(
         "Admin: set `STRIPE_SECRET_KEY` and the Price IDs in your "
@@ -196,7 +196,7 @@ if st.button(
         except Exception as e:
             st.error(f"Could not create checkout session: {e}")
             st.info(
-                "If this keeps failing, email **manveer@macromanv.com** "
+                "If this keeps failing, email **ratesteam@macromanv.com** "
                 "and I'll set you up manually."
             )
 
