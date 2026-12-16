@@ -2,7 +2,7 @@
 
 Three sections:
 
-  1. Subscribers — everyone who's paid via Stripe, current tier, status
+  1. Subscribers — every active dashboard subscription in Stripe
   2. Substack comp queue — pending emails to gift, one-click CSV download
   3. Manual tier flip — admin override for refunds, comps, beta-tester
                         upgrades, anyone who needs a tier without paying
@@ -35,6 +35,7 @@ from dashboard.components.stripe_integration import (
     set_subscriber_tier,
     get_subscriber_tier,
     stripe_configured,
+    active_dashboard_subscribers,
     TIER_CONFIG,
 )
 
@@ -57,30 +58,31 @@ if not is_admin():
 
 
 # ── Top KPI strip ────────────────────────────────────────────────────────
-subs    = list_subscribers_with_status()
-pending = pending_substack_comps()
-n_subs       = sum(1 for s in subs if s.get("status") == "processed")
-n_pending    = len(pending)
-n_founding   = sum(1 for s in subs if s.get("current_tier") == "founding")
-n_pro        = sum(1 for s in subs if s.get("current_tier") == "pro")
-mrr = n_founding * 29 + n_pro * 49   # rough — doesn't account for churn
+# Stripe is the record of who has paid; the local session log is only an
+# audit trail (Streamlit Cloud wipes local files on every redeploy).
+live     = active_dashboard_subscribers()          # {email: tier}
+subs     = list_subscribers_with_status()          # local checkout log
+pending  = pending_substack_comps()
+TIER_PRICE = {t: float(c["price_usd"]) for t, c in TIER_CONFIG.items()}
+n_founding = sum(1 for t in live.values() if t == "founding")
+n_pro      = sum(1 for t in live.values() if t == "pro")
+mrr        = sum(TIER_PRICE.get(t, 0.0) for t in live.values())
+n_pending  = len(pending)
+_limit     = TIER_CONFIG["founding"]["limit"]
 
 k1, k2, k3, k4 = st.columns(4)
-k1.metric("Active subscribers",  n_subs)
-k2.metric("Founding seats taken",
-          f"{n_founding}/100",
-          delta=f"{100 - n_founding} left")
-k3.metric("Estimated MRR",       f"${mrr}")
-k4.metric("Substack comps pending", n_pending,
-          delta="manual upload to Substack required" if n_pending else "queue empty")
+k1.metric("Active dashboard subscribers", len(live))
+k2.metric("Founding seats taken", f"{n_founding}/{_limit}",
+          delta=f"{_limit - n_founding} left")
+k3.metric("MRR (list prices)", f"${mrr:,.0f}")
+k4.metric("Pro subscribers", n_pro)
 
 if not stripe_configured():
     st.warning(
-        "⚠️ Stripe is not yet configured. Secrets `STRIPE_SECRET_KEY`, "
-        "`STRIPE_FOUNDING_PRICE_ID`, and `STRIPE_PRO_PRICE_ID` need to be "
-        "set on Streamlit Cloud. See `legal/STRIPE_SETUP.md` for the "
-        "step-by-step. Until then, the Subscribe page errors out and the "
-        "tabs below are empty."
+        "⚠️ Stripe is not configured. Add `STRIPE_SECRET_KEY` to the "
+        "Streamlit Cloud secrets; the Founding ($49) and Pro ($99) prices "
+        "are created in Stripe on first use. Until then the Subscribe page "
+        "shows the plans but no card checkout."
     )
 
 st.divider()
@@ -89,7 +91,7 @@ st.divider()
 # ── Tabs ────────────────────────────────────────────────────────────────
 tab_revenue, tab_subs, tab_comps, tab_manual = st.tabs([
     "📊 Revenue",
-    f"💳 Subscribers ({n_subs})",
+    f"💳 Subscribers ({len(live)})",
     f"🪶 Substack comp queue ({n_pending})",
     "⚙️ Manual tier flip",
 ])
@@ -98,103 +100,44 @@ tab_revenue, tab_subs, tab_comps, tab_manual = st.tabs([
 # ── Tab 0: Revenue snapshot ────────────────────────────────────────────
 with tab_revenue:
     st.subheader("Revenue snapshot")
-
-    # Compute basic MRR-like metrics from the local subscribers store.
-    # Each active subscriber is counted at their tier price; founding
-    # locked subscribers stay at their original rate.
-    TIER_PRICE = {
-        "founding":          29.0,
-        "pro":               49.0,
-        "founding_substack": 32.0,
-        "pro_substack":      54.0,
-    }
-    active   = [s for s in subs if s.get("status") in ("active", "trialing")]
-    cancelled = [s for s in subs if s.get("status") in ("canceled", "past_due", "unpaid")]
-
-    mrr      = sum(TIER_PRICE.get(s.get("tier", ""), 0.0) for s in active)
-    n_active = len(active)
-    n_canc   = len(cancelled)
-    arpu     = (mrr / n_active) if n_active else 0.0
-
-    # Tier breakdown
-    from collections import Counter
-    tier_counts = Counter(s.get("tier", "(unknown)") for s in active)
-    n_founding  = tier_counts.get("founding", 0) + tier_counts.get("founding_substack", 0)
-    seats_left  = max(0, 100 - n_founding)
-
-    r1, r2, r3, r4 = st.columns(4)
-    r1.metric("MRR (est.)", f"${mrr:,.0f}",
-              delta=f"{n_active} active sub" + ("s" if n_active != 1 else ""))
-    r2.metric("ARPU",       f"${arpu:,.2f}")
-    r3.metric("Founding seats used",
-              f"{n_founding}/100",
-              delta=f"{seats_left} left",
-              delta_color=("normal" if seats_left > 20 else "inverse"))
-    r4.metric("Cancelled / past-due", n_canc)
-
-    st.write("")
-    if n_active == 0:
-        st.info(
-            "No active subscribers yet. Once `STRIPE_SECRET_KEY` is set in "
-            "Streamlit Cloud secrets and the first paid checkout completes, "
-            "the numbers above start filling in. See "
-            "`legal/STRIPE_SETUP.md` for the 20-min walkthrough."
-        )
+    arpu = (mrr / len(live)) if live else 0.0
+    r1, r2, r3 = st.columns(3)
+    r1.metric("MRR (list prices)", f"${mrr:,.0f}")
+    r2.metric("ARPU", f"${arpu:,.2f}")
+    r3.metric("ARR run-rate", f"${mrr * 12:,.0f}")
+    if not live:
+        st.info("No active dashboard subscribers yet.")
     else:
-        # Tier mix table
-        st.subheader("Tier mix")
         tier_rows = [
-            {"Tier": t.replace("_", " ").title(),
-             "Subs": c,
-             "Monthly $": TIER_PRICE.get(t, 0.0) * c}
-            for t, c in tier_counts.most_common()
+            {"Tier": TIER_CONFIG[t]["display_name"],
+             "Subs": sum(1 for v in live.values() if v == t),
+             "Monthly $": TIER_PRICE[t] * sum(1 for v in live.values() if v == t)}
+            for t in TIER_CONFIG
         ]
-        st.dataframe(pd.DataFrame(tier_rows),
-                     use_container_width=True, hide_index=True)
-
-        # Recent signups (last 30 days)
-        st.subheader("Recent signups (last 30 days)")
-        cutoff = pd.Timestamp.utcnow() - pd.Timedelta(days=30)
-        recent = [
-            s for s in active
-            if pd.to_datetime(s.get("created_at", ""), errors="coerce", utc=True)
-               and pd.to_datetime(s.get("created_at", ""), errors="coerce", utc=True) >= cutoff
-        ]
-        if recent:
-            recent_df = pd.DataFrame([
-                {"email":      s.get("email", ""),
-                 "tier":       s.get("tier", ""),
-                 "created_at": s.get("created_at", ""),
-                 "status":     s.get("status", "")}
-                for s in recent
-            ])
-            st.dataframe(recent_df, use_container_width=True, hide_index=True)
-        else:
-            st.caption("No signups in the last 30 days.")
-
-    st.divider()
+        st.dataframe(pd.DataFrame(tier_rows), use_container_width=True, hide_index=True)
     st.caption(
-        "MRR is computed locally from your subscribers store. Treat it as "
-        "an estimate — Stripe's invoicing is the canonical source. "
-        "For a definitive view, log into Stripe Dashboard → Reports → "
-        "Revenue."
+        "Counts come from Stripe (active, trialing and past-due "
+        "subscriptions), refreshed every ten minutes. MRR uses list prices "
+        "and ignores promotion codes; Stripe Dashboard → Billing is the "
+        "definitive view. Corporate licences are invoiced outside this."
     )
 
 
 # ── Tab 1: Subscribers ─────────────────────────────────────────────────
 with tab_subs:
-    if not subs:
-        st.info(
-            "No Stripe checkouts yet. Once subscribers start paying via "
-            "the `/Subscribe` page, they appear here automatically."
-        )
+    if not live:
+        st.info("No active dashboard subscribers in Stripe yet.")
     else:
-        df = pd.DataFrame(subs)
-        # Friendly column order
-        cols = [c for c in ["email", "current_tier", "tier_at_pay",
-                            "status", "updated_at", "session_id"]
-                if c in df.columns]
-        st.dataframe(df[cols], use_container_width=True, hide_index=True)
+        st.dataframe(
+            pd.DataFrame(sorted(({"email": e, "tier": t} for e, t in live.items()),
+                                key=lambda r: (r["tier"], r["email"]))),
+            use_container_width=True, hide_index=True)
+    if subs:
+        with st.expander("Checkout log on this server (since the last redeploy)"):
+            df = pd.DataFrame(subs)
+            cols = [c for c in ["email", "tier_at_pay", "status", "updated_at",
+                                "session_id"] if c in df.columns]
+            st.dataframe(df[cols], use_container_width=True, hide_index=True)
 
 
 # ── Tab 2: Substack comp queue ─────────────────────────────────────────

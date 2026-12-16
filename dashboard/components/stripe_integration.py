@@ -1,20 +1,26 @@
-"""Stripe checkout integration + Substack comp queue.
+"""Stripe checkout for the rates dashboard (Founding and Pro).
+
+The dashboard is sold on its own. The Macro Manv newsletter is a separate
+subscription on Substack, and corporate licences are arranged directly with
+the rates team.
 
 End-to-end flow:
 
-  1. User clicks Subscribe on /Subscribe page
+  1. Reader picks a tier on /Subscribe and enters an email
        → create_checkout_session(email, tier) returns a Stripe-hosted URL
-  2. User pays on Stripe Checkout
-       → Stripe redirects to https://app/?stripe_session=cs_xxx
-  3. Streamlit picks up the query param on next page load
-       → process_completion(session_id) verifies + flips tier
-  4. data/subscriber_tiers.json gets updated (auto-grants dashboard Pro access)
-  5. data/substack_comp_queue.json gets the new email appended
-       → admin downloads CSV from /Subscription_Admin and bulk-uploads to
-         Substack's complimentary-subscribers UI once a day/week.
+  2. Reader pays on Stripe Checkout
+       → Stripe redirects to {DASHBOARD_URL}/?stripe_session=cs_xxx
+  3. dashboard/state.py picks up the query param
+       → process_completion(session_id) verifies the payment, signs the
+         reader in and emails them a sign-in link
+  4. From then on Stripe is the record of who has paid:
+       active_dashboard_subscribers() lists every active Founding / Pro
+       subscription. Access survives Streamlit Cloud redeploys (which wipe
+       local files) and ends when the subscription does.
 
-Substack has no public gift API. Step 5 is the one manual step in an
-otherwise fully-automated funnel. Takes ~30 seconds per batch.
+Only STRIPE_SECRET_KEY has to be set. The two prices are found by their
+lookup keys and created on first use if the account doesn't have them yet.
+STRIPE_FOUNDING_PRICE_ID / STRIPE_PRO_PRICE_ID still override, if set.
 
 All operations are idempotent — calling process_completion on the same
 session_id twice doesn't double-credit.
@@ -24,6 +30,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
@@ -35,6 +42,11 @@ _ROOT = Path(__file__).parent.parent.parent
 TIERS_PATH        = _ROOT / "data" / "subscriber_tiers.json"
 COMP_QUEUE_PATH   = _ROOT / "data" / "substack_comp_queue.json"
 SESSIONS_PATH     = _ROOT / "data" / "stripe_sessions.json"
+
+DEFAULT_DASHBOARD_URL = "https://rates-dashboard-6gmz8swptjxoapenjwptgm.streamlit.app"
+SUBSTACK_SIGNUP_URL   = "https://manveersahota.substack.com/subscribe"
+RATES_TEAM_EMAIL      = "ratesteam@macromanv.com"
+CORPORATE_PRICE_LABEL = "£1,000"
 
 
 # ── Configuration ────────────────────────────────────────────────────────
@@ -61,147 +73,226 @@ def _stripe():
     return stripe
 
 
-# Tier → Stripe Price ID + monthly price (for display)
-#
-# The `_substack` variants are at +10% premium and dormant until you set
-# the matching Price IDs in secrets. They unlock the "save 10% by going
-# direct" framing on the Subscribe page: list both channels side-by-side,
-# point the discount at the direct route. Don't turn these on until you've
-# filled the first 50-100 direct seats — see notes in
-# legal/STRIPE_SETUP.md → Part 7 (Dual-channel pricing).
+def dashboard_url() -> str:
+    return (_secret("DASHBOARD_URL", DEFAULT_DASHBOARD_URL) or DEFAULT_DASHBOARD_URL).rstrip("/")
+
+
+# Tier → Stripe price. Founding and Pro unlock the same pages; Founding is
+# the launch rate: first 100 subscribers, locked for 10 years while the
+# subscription stays active.
 TIER_CONFIG = {
     "founding": {
-        "display_name": "Founding Seat",
-        "price_usd":    29,
+        "display_name": "Founding",
+        "price_usd":    49,
+        "interval":     "month",
         "lock_years":   10,
         "limit":        100,
         "price_id_key": "STRIPE_FOUNDING_PRICE_ID",
-        "channel":      "direct",
+        "lookup_key":   "mm_dashboard_founding_monthly_usd",
+        "product_name": "Macro Manv Rates Dashboard — Founding",
+        "product_description": (
+            "Full Pro access to the Macro Manv rates dashboard. $49 a month, "
+            "locked for 10 years while the subscription stays active. "
+            "First 100 subscribers."),
     },
     "pro": {
         "display_name": "Pro",
-        "price_usd":    49,
+        "price_usd":    99,
+        "interval":     "month",
         "lock_years":   None,
         "limit":        None,
         "price_id_key": "STRIPE_PRO_PRICE_ID",
-        "channel":      "direct",
-    },
-    "substack_tier": {
-        "display_name": "Substack tier",
-        "price_usd":    15,
-        "lock_years":   None,
-        "limit":        None,
-        "price_id_key": "STRIPE_SUBSTACK_PRICE_ID",
-        "channel":      "direct",
-    },
-    # ── Dual-channel scaffolding — dormant until Price IDs are set ──────
-    "founding_substack": {
-        "display_name": "Founding (via Substack)",
-        "price_usd":    32,        # = 29 × 1.10
-        "lock_years":   10,
-        "limit":        100,
-        "price_id_key": "STRIPE_FOUNDING_SUBSTACK_PRICE_ID",
-        "channel":      "substack",
-    },
-    "pro_substack": {
-        "display_name": "Pro (via Substack)",
-        "price_usd":    54,        # = 49 × 1.10
-        "lock_years":   None,
-        "limit":        None,
-        "price_id_key": "STRIPE_PRO_SUBSTACK_PRICE_ID",
-        "channel":      "substack",
+        "lookup_key":   "mm_dashboard_pro_monthly_usd",
+        "product_name": "Macro Manv Rates Dashboard — Pro",
+        "product_description": (
+            "Full Pro access to the Macro Manv rates dashboard. $99 a month, "
+            "cancel any time."),
     },
 }
 
+STATEMENT_DESCRIPTOR = "MACRO MANV DASHBOARD"   # ≤ 22 chars, shown on card statements
+_ACTIVE_STATUSES = ("active", "trialing", "past_due")
+_CACHE_TTL = 600   # seconds
+_cache: dict = {}
 
-def substack_channel_enabled() -> bool:
-    """True iff at least one Substack-channel Price ID is configured.
 
-    When True, the Subscribe page exposes the Substack tier alongside
-    the direct tier, with the "10% off direct" framing. When False, the
-    Substack tiers stay hidden — the only visible options are direct.
-    """
-    return bool(_secret("STRIPE_FOUNDING_SUBSTACK_PRICE_ID")
-                or _secret("STRIPE_PRO_SUBSTACK_PRICE_ID"))
+def _cached(key: str, fn, ttl: int = _CACHE_TTL):
+    hit = _cache.get(key)
+    now = time.time()
+    if hit and now - hit[0] < ttl:
+        return hit[1]
+    val = fn()
+    _cache[key] = (now, val)
+    return val
+
+
+def clear_stripe_cache() -> None:
+    """Forget cached prices and subscriber lists (after a new payment)."""
+    for k in [k for k in _cache if not k.startswith("price:")]:
+        _cache.pop(k, None)
+
+
+def stripe_configured() -> bool:
+    """True iff STRIPE_SECRET_KEY is set. Prices are created on first use."""
+    return bool(_secret("STRIPE_SECRET_KEY"))
+
+
+def _ensure_price(tier: str) -> str:
+    """Find the tier's price by lookup key; create product + price if the
+    account doesn't have it yet. Returns the price ID."""
+    cfg = TIER_CONFIG[tier]
+    stripe = _stripe()
+    found = stripe.Price.list(lookup_keys=[cfg["lookup_key"]], active=True, limit=1)
+    if found.data:
+        return found.data[0].id
+    meta = {"app": "rates-dashboard", "tier": tier}
+    product = stripe.Product.create(
+        name=cfg["product_name"],
+        description=cfg["product_description"],
+        statement_descriptor=STATEMENT_DESCRIPTOR,
+        metadata=meta,
+    )
+    try:
+        price = stripe.Price.create(
+            product=product.id,
+            currency="usd",
+            unit_amount=cfg["price_usd"] * 100,
+            recurring={"interval": cfg["interval"]},
+            lookup_key=cfg["lookup_key"],
+            metadata=meta,
+        )
+    except Exception:
+        # Another session created it at the same moment: use theirs.
+        found = stripe.Price.list(lookup_keys=[cfg["lookup_key"]], active=True, limit=1)
+        if not found.data:
+            raise
+        stripe.Product.modify(product.id, active=False)
+        return found.data[0].id
+    stripe.Product.modify(product.id, default_price=price.id)
+    return price.id
 
 
 def stripe_price_id_for(tier: str) -> Optional[str]:
     cfg = TIER_CONFIG.get(tier)
     if not cfg:
         return None
-    pid = _secret(cfg["price_id_key"], "")
-    return pid or None
+    override = _secret(cfg["price_id_key"], "")
+    if override:
+        return override
+    if not stripe_configured():
+        return None
+    return _cached(f"price:{tier}", lambda: _ensure_price(tier), ttl=24 * 3600)
 
 
-def stripe_configured() -> bool:
-    """True iff STRIPE_SECRET_KEY + the founding/pro price IDs are set."""
-    if not _secret("STRIPE_SECRET_KEY"):
-        return False
-    if not (_secret("STRIPE_FOUNDING_PRICE_ID") or _secret("STRIPE_PRO_PRICE_ID")):
-        return False
-    return True
+# ── Who has paid (Stripe is the record) ──────────────────────────────────
+def _tier_by_price_id() -> dict:
+    out = {}
+    for tier in TIER_CONFIG:
+        pid = stripe_price_id_for(tier)
+        if pid:
+            out[pid] = tier
+    return out
+
+
+def _fetch_active_subscribers() -> dict:
+    stripe = _stripe()
+    by_price = _tier_by_price_id()
+    subs: dict = {}
+    for pid, tier in by_price.items():
+        for status in _ACTIVE_STATUSES:
+            page = stripe.Subscription.list(price=pid, status=status, limit=100,
+                                            expand=["data.customer"])
+            for sub in page.auto_paging_iter():
+                cust = sub.customer
+                email = (getattr(cust, "email", None) or "").strip().lower()
+                if not email:
+                    continue
+                # Founding outranks Pro if someone holds both
+                if subs.get(email) != "founding":
+                    subs[email] = tier
+    return subs
+
+
+def active_dashboard_subscribers() -> dict:
+    """{email: 'founding' | 'pro'} for every active dashboard subscription.
+    Cached for ten minutes. Empty if Stripe isn't configured or unreachable."""
+    if not stripe_configured():
+        return {}
+    try:
+        return _cached("subscribers", _fetch_active_subscribers)
+    except Exception:
+        return {}
+
+
+def stripe_tier_for_email(email: str) -> Optional[str]:
+    email = (email or "").strip().lower()
+    if not email:
+        return None
+    return active_dashboard_subscribers().get(email)
+
+
+def founding_seats_taken() -> int:
+    return sum(1 for t in active_dashboard_subscribers().values() if t == "founding")
+
+
+def founding_available() -> bool:
+    limit = TIER_CONFIG["founding"]["limit"]
+    return founding_seats_taken() < limit
 
 
 # ── Checkout session creation ────────────────────────────────────────────
 def create_checkout_session(email: str, tier: str,
                               success_url_base: str = None) -> str:
-    """Create a Stripe Checkout Session for an email + tier.
-
-    Returns the hosted checkout URL. The user gets redirected to this URL,
-    completes payment on Stripe-hosted page, then Stripe redirects them
-    back to {success_url_base}/?stripe_session=cs_xxx.
-
-    Records the session locally so we can verify it later even if the
-    callback arrives out-of-band.
-    """
+    """Create a Stripe Checkout Session for an email + tier and return the
+    hosted checkout URL. Stripe sends the reader back to
+    {success_url_base}/?stripe_session=cs_xxx after payment."""
+    if tier not in TIER_CONFIG:
+        raise ValueError(f"Unknown tier '{tier}'.")
+    if tier == "founding" and not founding_available():
+        raise ValueError("The 100 Founding seats have gone. Pro is still open.")
     price_id = stripe_price_id_for(tier)
     if not price_id:
         raise ValueError(
-            f"No Stripe Price ID configured for tier='{tier}'. Set "
-            f"{TIER_CONFIG[tier]['price_id_key']} in secrets."
-        )
+            f"No Stripe price for tier='{tier}'. Is STRIPE_SECRET_KEY set?")
 
     stripe = _stripe()
-    if not success_url_base:
-        success_url_base = _secret(
-            "DASHBOARD_URL",
-            "https://rates-dashboard-6gmz8swptjxoapenjwptgm.streamlit.app",
-        )
+    base = (success_url_base or dashboard_url()).rstrip("/")
+    email_l = email.strip().lower()
+    meta = {"tier": tier, "email": email_l, "app": "rates-dashboard"}
 
     session = stripe.checkout.Session.create(
         mode="subscription",
         line_items=[{"price": price_id, "quantity": 1}],
-        customer_email=email.strip().lower(),
-        client_reference_id=email.strip().lower(),
-        metadata={"tier": tier, "email": email.strip().lower()},
-        success_url=f"{success_url_base}/?stripe_session={{CHECKOUT_SESSION_ID}}",
-        cancel_url=f"{success_url_base}/Pricing",
+        customer_email=email_l,
+        client_reference_id=email_l,
+        metadata=meta,
+        subscription_data={"metadata": meta},
+        success_url=f"{base}/?stripe_session={{CHECKOUT_SESSION_ID}}",
+        cancel_url=f"{base}/Subscribe",
         allow_promotion_codes=True,
         billing_address_collection="auto",
     )
-    _record_session(session.id, email, tier, "created")
+    _record_session(session.id, email_l, tier, "created")
     return session.url
 
 
 # ── Session-completion handling ──────────────────────────────────────────
+def _as_dict(obj) -> dict:
+    """StripeObject → plain dict (stripe-python 13+ objects have no .get)."""
+    if obj is None:
+        return {}
+    if isinstance(obj, dict):
+        return obj
+    to_dict = getattr(obj, "to_dict", None)
+    return to_dict() if callable(to_dict) else {}
+
+
 def process_completion(session_id: str) -> dict:
-    """Verify a checkout session with Stripe + flip the user's tier.
+    """Verify a checkout session with Stripe and record the reader's tier.
 
     Returns a result dict with keys: ok (bool), email, tier, message.
-    Idempotent: calling twice on the same session_id is safe — only the
-    first call actually flips the tier and queues the Substack comp.
+    Idempotent: calling twice on the same session_id is safe.
     """
-    # Idempotency guard — have we already processed this session?
-    sessions = _load_sessions()
-    rec = sessions.get(session_id)
-    if rec and rec.get("status") == "processed":
-        return {
-            "ok":      True,
-            "email":   rec.get("email"),
-            "tier":    rec.get("tier"),
-            "message": "Already processed — no double-credit.",
-        }
-
     try:
         stripe = _stripe()
         s = stripe.checkout.Session.retrieve(session_id)
@@ -209,30 +300,27 @@ def process_completion(session_id: str) -> dict:
         return {"ok": False, "email": None, "tier": None,
                 "message": f"Could not verify session: {e}"}
 
-    if s.payment_status != "paid":
-        return {"ok": False,
-                "email":   s.customer_email or s.customer_details.email if s.customer_details else None,
-                "tier":    s.metadata.get("tier") if s.metadata else None,
-                "message": f"Payment status is '{s.payment_status}' — not yet paid."}
+    meta = _as_dict(getattr(s, "metadata", None))
+    details = getattr(s, "customer_details", None)
+    email = (meta.get("email") or getattr(s, "customer_email", None)
+             or getattr(details, "email", None) or "").strip().lower()
+    tier = meta.get("tier") or "pro"
 
-    email = (s.metadata.get("email") if s.metadata else None) \
-            or s.customer_email \
-            or (s.customer_details.email if s.customer_details else None)
-    tier  = (s.metadata.get("tier")  if s.metadata else None) or "pro"
-
+    if s.payment_status != "paid" or s.status != "complete":
+        return {"ok": False, "email": email or None, "tier": tier,
+                "message": f"Payment status is '{s.payment_status}', not yet paid."}
     if not email:
         return {"ok": False, "email": None, "tier": tier,
-                "message": "Stripe session has no email — cannot process."}
+                "message": "Stripe session has no email, so access can't be set up."}
 
-    # Flip the dashboard tier
-    set_subscriber_tier(email, tier)
-    # Queue the Substack complimentary subscription
-    queue_substack_comp(email, tier, source_session=session_id)
-    # Record we've processed this session
+    first_time = _load_sessions().get(session_id, {}).get("status") != "processed"
+    # No local tier write: access comes from active_dashboard_subscribers(),
+    # so it ends when the subscription does. Manual grants still use the file.
     _record_session(session_id, email, tier, "processed")
+    clear_stripe_cache()
 
-    return {"ok": True, "email": email, "tier": tier,
-            "message": f"✅ Granted {tier} access to {email}. Queued for Substack comp."}
+    return {"ok": True, "email": email, "tier": tier, "first_time": first_time,
+            "message": f"{TIER_CONFIG.get(tier, {}).get('display_name', tier)} access is on for {email}."}
 
 
 # ── Subscriber tier store (data/subscriber_tiers.json) ──────────────────

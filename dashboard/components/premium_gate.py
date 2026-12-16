@@ -58,6 +58,16 @@ def _utm(campaign: str, target_tier: str = "pro") -> str:
     })
 
 
+def _subscribe_link(tier: str) -> str:
+    """The dashboard's own Subscribe page, keeping the reader signed in."""
+    try:
+        from dashboard.state import auth_query_string
+        qs = auth_query_string()
+    except Exception:
+        qs = ""
+    return f"/Subscribe{qs}{'&' if qs else '?'}tier={tier}"
+
+
 def premium_gate(page_label: str, *, allow_viewer: bool = False) -> bool:
     """Return True if the current user can view this page; render a paywall
     otherwise.
@@ -97,22 +107,26 @@ def premium_gate(page_label: str, *, allow_viewer: bool = False) -> bool:
         cta_label = "📨 Subscribe — $15 / mo"
         cta_campaign = "gate"
         target_tier = "substack"
+        cta_href, cta_target = _utm(cta_campaign, target_tier), "_blank"
         also = ("Already a Pro / Founding subscriber? You also have access. "
                 "Email-allowlist refresh may be needed if you just signed up.")
     else:  # premium (pro/founding)
         badge = "💎 PRO TIER"
         badge_color = "#4fc3f7"
         bg = "linear-gradient(135deg,#0f1f3a 0%,#1a3056 100%)"
-        cta_label = "💎 Upgrade to Pro — $49 / mo"
+        cta_label = "💎 Get Pro — $99 / month"
         cta_campaign = "gate"
         target_tier = "pro"
+        cta_href, cta_target = _subscribe_link("pro"), "_self"
         # If user is on Substack tier, tell them what's missing
         if user_t == "substack":
-            also = ("You're on the Substack tier — this page is part of the "
-                    "Pro analytical stack ($49/mo or $29 Founding rate while available).")
+            also = ("You're on the Substack tier — this page is one of the "
+                    "dashboard's Pro tools: $99 a month, or $49 a month on the "
+                    "Founding rate while the first 100 seats last.")
         else:
-            also = ("Pro includes the paid Substack subscription — one "
-                    "checkout, one login.")
+            also = ("Founding: $49 a month, locked for 10 years, for the first "
+                    "100 subscribers. Corporate licences: write to "
+                    "ratesteam@macromanv.com.")
 
     st.markdown(
         f"""
@@ -125,7 +139,7 @@ def premium_gate(page_label: str, *, allow_viewer: bool = False) -> bool:
                        font-weight:700">{page_label}</h1>
             <p style="color:#94a8c9;margin:0 auto 18px;max-width:520px;
                       line-height:1.55;font-size:15px">{teaser}</p>
-            <a href="{_utm(cta_campaign, target_tier)}" target="_blank"
+            <a href="{cta_href}" target="{cta_target}"
                style="display:inline-block;background:{badge_color};color:#0a1628;
                       padding:11px 24px;border-radius:6px;text-decoration:none;
                       font-weight:700;font-size:14px">

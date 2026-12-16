@@ -66,77 +66,98 @@ upgrade CTA.
 > clustering that surfaces "what's worked in this kind of market." Every
 > formula documented in the Methodology page.
 >
-> Pro **includes** the paid Substack subscription — one checkout, one login.
->
-> **Price: £1,000 / month, arranged directly with the rates team**
+> **Price: $99 / month, by card on the dashboard's Subscribe page**
 >
 > For active rates traders who size positions, not just opinions.
 
 **What's included:**
-- Everything in Substack (paid newsletter + 7 semi-pro pages)
-- **6 additional Pro-only trader tools:**
+- Every free and semi-pro dashboard page
+- **6 Pro-only trader tools:**
   - 🔍 Trade Scanner — full ranked RV board
   - 🧰 Trade Builder — DV01-neutral leg sizing + ticket
   - 🧪 Backtester — daily PnL / Sharpe / max DD over 5Y history
   - 🧭 Regime detector — carry vs convexity + conditional Sharpe heatmap
   - 🧮 PCA Backtest — mean-reversion strategy on PCs
   - 🌊 Vol Surface — swaption grid + smile
+- The newsletter is not included: it's a separate subscription on Substack.
 
 ---
 
 ## 🟣 Founding — *Pro, price-locked*
 
-> **Pro tier at a permanent discount, for the first 100 subscribers.**
+> **Pro at $49 a month, locked for 10 years, for the first 100 subscribers.**
 >
-> Same access as Pro. Price locked for life (10 years) at $315 a year,
-> £250 in the UK. Direct line to Macro Manv
-> — DM me whenever. Direct line to feature requests. First look at new
-> pages.
+> Same access as Pro. The rate holds for 10 years while the subscription
+> stays continuously active. Direct line to Macro Manv, a direct
+> feature-request channel and first look at new pages.
 >
-> **Price: $315 / year  ·  £250 in the UK**
->
-> Limited to first 100 subs.
+> **Price: $49 / month**  ·  Limited to the first 100 subscribers.
 
 **What's included:**
 - Everything in Pro
-- 🔒 Price locked for life (10 years, as long as subscription is active)
+- 🔒 Price locked for 10 years (as long as the subscription stays active)
 - 💬 Direct line to Macro Manv — DM me anything (markets, trades, the dashboard)
 - ⚡ Direct feature-request channel
 - 🚀 First access to new pages before they go live
 
 ---
 
+## 🏛️ Corporate licence
+
+> **Dashboard access for a desk or a firm.**
+>
+> **Price: £1,000 / month, arranged and invoiced directly with the rates
+> team (ratesteam@macromanv.com).**
+
+---
+
 ## How upgrades work
 
-- **One subscription, one email.** Your Substack email is also your
-  dashboard login. Pay through Substack, get instant access here.
-- **Cancel any time.** Substack handles billing — same monthly or annual
-  cycle as any newsletter.
-- **Founding lock — for life.** First 100 subs at $315 a year stay there for
-  life (10-year price guarantee on any active subscription). Rate goes up
-  for everyone after slot 100, but not for you.
+- **Two separate subscriptions.** The newsletter (free or paid) lives on
+  Substack. The dashboard's Pro and Founding plans are paid by card on the
+  dashboard's Subscribe page, through Stripe.
+- **Instant access.** After payment the reader lands on the dashboard
+  signed in and gets a sign-in link by email. Stripe is the record of who
+  has paid, so access survives redeploys and ends when the subscription does.
+- **Cancel any time.** Email the rates team; access runs to the end of the
+  paid month. Cancel the subscription in the Stripe Dashboard.
+- **Founding lock.** First 100 subs at $49 a month keep it for 10 years
+  while the subscription stays active. After slot 100 it's gone.
 
 ---
 
-## Why this 4-tier split
+## Pricing rationale — Simon-Kucher check
 
-**Free is generous on purpose.** Every yield curve, every breakeven, every
-piece of macro context is free. Proves the data quality and builds trust.
+Simon-Kucher's method prices from value to the customer, segments before it
+sets prices, configures good-better-best tiers, fences discounts so they
+can't leak, and checks willingness to pay before launch. Against that:
 
-**Substack** is for readers who follow the writing but don't manage rates
-positions — they don't need the tools, just the analysis.
+**1. Price to value, not cost.** The value anchor for an individual rates
+trader is institutional RV tooling: a Bloomberg seat runs $2,000+ a month,
+and newsletter-plus-tools peers sit at $50–250 (table below). Pro at $99 is
+in the lower half of that band — defensible for a new product, with room to
+move up once real usage data is in.
 
-**Pro** is for active traders. Bundles the paid newsletter + the
-institutional-grade analytical stack. Priced 3-4x a standard finance
-Substack but well below any direct competitor (Macro Hive, Bond Vigilantes,
-Hedgeye).
+**2. Segments and configuration.** Three segments, three offers:
+Free (data, builds trust) → Pro $99 (the individual trader) → Corporate
+£1,000 (a desk or firm). Founding is a launch offer, not a tier.
 
-**Founding** rewards early believers with permanent pricing — creates
-urgency and locks loyalty.
+**3. Fences.** Founding is fenced by seat count (100) and by continuity
+(lapse and you lose the rate). Corporate needs its own fence: Pro should be
+a single named user in the Pro Terms, so a desk can't share one $99 seat.
 
----
+**4. Anchoring.** Corporate at £1,000 next to Pro at $99 makes Pro read as
+the sensible choice; Founding at half of Pro creates the urgency.
 
-## Pricing rationale (for context, not the page)
+**5. What to watch.** Founding is 50% off Pro for a decade. At full take-up
+that's $60,000 a year of list revenue given up ($50 × 12 × 100). It buys
+early adopters and testimonials; if seats go fast, a 3-year lock or a $69
+rate for the next cohort keeps the urgency at lower cost.
+
+**6. Next steps.** Annual billing at roughly two months free (better
+retention, cash up front); a GBP price for UK buyers, since US-dollar
+billing adds FX friction for a UK audience; ten to fifteen
+willingness-to-pay conversations with current readers before any move.
 
 | Comparable | Type | Monthly |
 |---|---|---|
@@ -147,18 +168,14 @@ urgency and locks loyalty.
 | Hedgeye macro | Newsletter + tools | $125-250 |
 | Bloomberg Terminal | Full institutional | $2,000+ |
 
-**Pro at $49/mo** sits squarely in the "serious independent product"
-band — above pure newsletters, below institutional terminals. **Founding
-at $29/mo** is anchor pricing that makes Pro feel reasonably priced by
-comparison.
-
 ---
 
 ## Counter
 
 - **Free tier:** ~22 dashboard pages, free newsletter
-- **Substack tier:** Free + paid newsletter
-- **Pro tier:** Substack + 13 premium dashboard pages
-- **Founding tier:** Pro + price lock + early access (first 100 only)
+- **Substack tier:** Free + paid newsletter + 7 semi-pro pages
+- **Pro tier ($99/mo):** 13 premium dashboard pages
+- **Founding tier ($49/mo):** Pro + price lock + early access (first 100 only)
+- **Corporate licence (£1,000/mo):** team access, arranged directly
 - **Total pages built:** 45
 - **Owner-only (invisible to subscribers):** 10

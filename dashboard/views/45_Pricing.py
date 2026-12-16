@@ -1,7 +1,9 @@
 """Page 45 — Pricing / Tier comparison.
 
-Public-facing marketing page that pitches the four tiers:
-  Free  →  Substack  →  Pro  →  Founding (limited)
+Public-facing marketing page that pitches the tiers:
+  Free  →  Substack (newsletter)  →  Pro ($99/mo)  →  Founding ($49/mo, first 100)
+Corporate licences (£1,000/mo) are arranged with the rates team. The
+dashboard (Stripe, /Subscribe) and the newsletter (Substack) are separate.
 
 Designed to convert free users → paid subscribers.
 """
@@ -28,8 +30,8 @@ st.title("💎 Pricing")
 st.markdown(
     """
 <p style="color:var(--c-text-2);font-size:15px;margin-top:-4px;margin-bottom:6px;">
-One subscription, one login. Free for the data — paid for the scanner,
-backtester, and the rest of the trader stack.
+Free for the data — paid for the scanner, backtester and the rest of the
+trader stack. The dashboard and the newsletter are separate subscriptions.
 </p>
 <p style="color:var(--c-text-3);font-size:12px;margin-bottom:14px;">
 Research-grade RV analytics: cash-flow-level DV01 &amp; convexity,
@@ -44,14 +46,26 @@ st.divider()
 
 SUB_URL_BASE = ("https://manveersahota.substack.com/subscribe"
                  "?utm_source=dashboard&utm_medium=pricing&utm_campaign=")
-# Pro (the rates dashboard, £1,000 a month) is arranged directly with the rates team
-PRO_URL = "mailto:ratesteam@macromanv.com?subject=Rates%20Dashboard%20Pro"
+# Pro and Founding are sold by card on the dashboard's own Subscribe page.
+# Corporate licences (£1,000 a month) are arranged directly with the rates team.
+CORPORATE_URL = "mailto:ratesteam@macromanv.com?subject=Macro%20Manv%20corporate%20licence"
+
+
+def _subscribe_url(tier: str) -> str:
+    """The Subscribe page, keeping a signed-in reader signed in."""
+    try:
+        from dashboard.state import auth_query_string
+        qs = auth_query_string()
+    except Exception:
+        qs = ""
+    return f"/Subscribe{qs}{'&' if qs else '?'}tier={tier}"
 
 
 def _tier_card(*, name: str, badge_color: str, tagline: str, price: str,
                 annual: str, includes_substack: bool, includes_dashboard: str,
                 bullets: list[str], cta_text: str, cta_url: str | None,
-                highlight: bool = False, limited_note: str | None = None, per: str = "month"):
+                highlight: bool = False, limited_note: str | None = None, per: str = "month",
+                cta_target: str = "_blank"):
     """Render one tier card."""
     border = "2px solid " + badge_color if highlight else "1px solid #233e6e"
     shadow = (f"box-shadow:0 4px 16px {badge_color}25;"
@@ -64,7 +78,12 @@ def _tier_card(*, name: str, badge_color: str, tagline: str, price: str,
     )
 
     incl_lines = []
-    if includes_substack:
+    if includes_substack == "separate":
+        incl_lines.append(
+            '<div style="display:flex;align-items:center;gap:6px;margin:3px 0;'
+            'color:#94a8c9;font-size:12px"><b>·</b> Newsletter: separate, on Substack</div>'
+        )
+    elif includes_substack:
         incl_lines.append(
             '<div style="display:flex;align-items:center;gap:6px;margin:3px 0;'
             'color:#4ade80;font-size:12px"><b>✓</b> Paid Substack newsletter</div>'
@@ -109,7 +128,7 @@ def _tier_card(*, name: str, badge_color: str, tagline: str, price: str,
     if cta_url and cta_text:
         cta_html = (
             f'<div style="margin-top:18px;text-align:center">'
-            f'<a href="{cta_url}" target="_blank" '
+            f'<a href="{cta_url}" target="{cta_target}" '
             f'style="display:inline-block;background:{badge_color};'
             f'color:#0a1628;padding:11px 22px;border-radius:6px;'
             f'text-decoration:none;font-weight:700;font-size:13.5px;'
@@ -204,12 +223,12 @@ with c3:
         name="Pro · Rates Dashboard",
         badge_color="#4fc3f7",
         tagline="The full RV research stack",
-        price="£1,000",
-        annual="Billed monthly · paid newsletter included",
-        includes_substack=True,
+        price="$99",
+        annual="Billed monthly by card · cancel any time",
+        includes_substack="separate",
         includes_dashboard="pro",
         bullets=[
-            "Everything in Substack",
+            "Every free and semi-pro dashboard page",
             "<b>+6 Pro-only trader tools:</b>",
             "🔍 Trade Scanner — ranked RV board",
             "🧰 Trade Builder — DV01-neutral + ticket",
@@ -218,8 +237,9 @@ with c3:
             "🧮 PCA Backtest — strategy on PCs",
             "🌊 Vol Surface — swaption grid + smile",
         ],
-        cta_text="📬 Reach out for Pro →",
-        cta_url=PRO_URL,
+        cta_text="⚡ Get Pro — $99 a month →",
+        cta_url=_subscribe_url("pro"),
+        cta_target="_self",
         highlight=True,
     ), unsafe_allow_html=True)
 
@@ -228,10 +248,9 @@ with c4:
         name="Founding",
         badge_color="#a78bfa",
         tagline="Pro, price-locked",
-        price="$315",
-        per="year",
-        annual="Billed yearly · £250 in the UK",
-        includes_substack=True,
+        price="$49",
+        annual="Billed monthly by card · locked for 10 years",
+        includes_substack="separate",
         includes_dashboard="pro",
         bullets=[
             "Everything in Pro — same access",
@@ -241,10 +260,25 @@ with c4:
             "🚀 First access to new pages",
             "<i>For the first 100 subscribers.</i>",
         ],
-        cta_text="⚡ Lock in $315 a year →",
-        cta_url=SUB_URL_BASE + "founding",
+        cta_text="⚡ Lock in $49 a month →",
+        cta_url=_subscribe_url("founding"),
+        cta_target="_self",
         limited_note="LIMITED — FIRST 100 SUBSCRIBERS",
     ), unsafe_allow_html=True)
+
+st.markdown(
+    "<div style='background:#1a1106;border:1px solid #fbbf24;border-radius:10px;"
+    "padding:14px 20px;margin-top:18px;display:flex;justify-content:space-between;"
+    "align-items:center;gap:16px;flex-wrap:wrap'>"
+    "<div><span style='color:#fbbf24;font-size:10.5px;letter-spacing:2px;"
+    "font-weight:700'>🏛️ CORPORATE LICENCE</span><br>"
+    "<span style='color:#e8eef9;font-size:15px'>Dashboard access for a desk or a "
+    "firm — <b>£1,000 a month</b>, arranged and invoiced directly.</span></div>"
+    f"<a href='{CORPORATE_URL}' style='background:#fbbf24;color:#0a1628;"
+    "padding:9px 18px;border-radius:6px;text-decoration:none;font-weight:700;"
+    "font-size:13px'>Reach out →</a></div>",
+    unsafe_allow_html=True,
+)
 
 
 st.divider()
@@ -256,28 +290,28 @@ ec1, ec2, ec3 = st.columns(3)
 with ec1:
     st.markdown(
         """
-        ### One subscription, one email
-        Your Substack subscription email is also your dashboard login.
-        Pay through Substack, get instant access here. Pro is arranged
-        directly with the rates team.
+        ### Two separate subscriptions
+        The newsletter is billed by Substack. Pro and Founding are the
+        dashboard's own plans, paid by card, with access the moment you
+        pay. Corporate licences are arranged with the rates team.
         """
     )
 with ec2:
     st.markdown(
         """
         ### Cancel any time
-        Substack handles the billing — same monthly or annual cycle as
-        any other paid newsletter. Cancel mid-cycle, keep access until
-        the period ends.
+        Email ratesteam@macromanv.com to cancel the dashboard; Substack
+        handles the newsletter. Either way, access runs to the end of
+        the period you've paid for.
         """
     )
 with ec3:
     st.markdown(
         """
-        ### Founding lock — for life
-        First 100 subscribers at $315 a year **stay there for life**
-        (10-year price guarantee on any active subscription). The rate
-        goes up for everyone after slot 100, but not for you.
+        ### Founding lock — 10 years
+        The first 100 dashboard subscribers pay **$49 a month for 10
+        years**, as long as the subscription stays active. After slot
+        100 the rate is gone, but not for you.
         """
     )
 
@@ -297,9 +331,9 @@ matrix = [
     ("• Trade of the Week + Performance",                 "✓",        "✓",        "✓",       "✓"),
     ("• Rates Calendar · Glossary · User Guide",          "✓",        "✓",        "✓",       "✓"),
     ("**Free newsletter posts**",                         "✓",        "✓",        "✓",       "✓"),
-    ("**Paid newsletter (Substack premium)**",            "—",        "✓",        "✓",       "✓"),
-    ("• Full archive access",                             "—",        "✓",        "✓",       "✓"),
-    ("• Premium-only posts",                              "—",        "✓",        "✓",       "✓"),
+    ("**Paid newsletter (Substack premium)**",            "—",        "✓",        "separate", "separate"),
+    ("• Full archive access",                             "—",        "✓",        "separate", "separate"),
+    ("• Premium-only posts",                              "—",        "✓",        "separate", "separate"),
     ("**Substack-tier semi-pro pages (7)**",              "—",        "✓",        "✓",       "✓"),
     ("• 📐 Regression — yields vs macro fits",            "—",        "✓",        "✓",       "✓"),
     ("• 🧮 PCA — curve decomposition",                    "—",        "✓",        "✓",       "✓"),
@@ -319,8 +353,8 @@ matrix = [
     ("• 💬 Direct line to Macro Manv",                    "—",        "—",        "—",       "✓"),
     ("• ⚡ Direct feature-request line",                  "—",        "—",        "—",       "✓"),
     ("• 🚀 First access to new pages",                    "—",        "—",        "—",       "✓"),
-    ("**Price (monthly)**",                               "**$0**",   "**$15**",  "**£1,000**", "—"),
-    ("**Price (annual)**",                                "—",        "$150",     "—",       "**$315**"),
+    ("**Price (monthly)**",                               "**$0**",   "**$15**",  "**$99**", "**$49**"),
+    ("**Price (annual)**",                                "—",        "$150",     "—",       "—"),
 ]
 mdf = pd.DataFrame(matrix, columns=["Feature", "Free", "Substack",
                                        "Pro", "Founding"])

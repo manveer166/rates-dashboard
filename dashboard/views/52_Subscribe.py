@@ -1,12 +1,15 @@
 """Page 52 — Subscribe (public).
 
-Hosted Stripe Checkout entry point. User picks a tier, enters email,
-clicks Subscribe → redirected to Stripe → after payment → comes back
-to /?stripe_session=cs_xxx → dashboard/state.py callback handler flips
-their tier and queues the Substack comp.
+Stripe Checkout for the rates dashboard: Founding ($49 a month, first 100,
+locked for 10 years) and Pro ($99 a month). Corporate licences (£1,000 a
+month) are arranged with the rates team. The newsletter is a separate
+subscription on Substack, linked from here.
 
-No auth required. This page deliberately bypasses password_gate so
-anyone can reach it from a Substack post or LinkedIn link.
+After payment Stripe sends the reader to /?stripe_session=cs_xxx;
+dashboard/state.py verifies it, signs them in and emails their sign-in link.
+
+No auth required. Anyone can reach this page from a post, an email or the
+sign-in screen.
 """
 
 from __future__ import annotations
@@ -15,11 +18,15 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
+import html
+from urllib.parse import urlencode
+
 import streamlit as st
 
 from dashboard.components.stripe_integration import (
-    create_checkout_session, stripe_configured, TIER_CONFIG,
-    substack_channel_enabled,
+    CORPORATE_PRICE_LABEL, RATES_TEAM_EMAIL, SUBSTACK_SIGNUP_URL, TIER_CONFIG,
+    create_checkout_session, founding_available, founding_seats_taken,
+    stripe_configured,
 )
 
 st.set_page_config(page_title="Subscribe", page_icon="💎", layout="centered")
@@ -34,211 +41,240 @@ st.page_link(
     icon=":material/arrow_back:",
 )
 
-st.title("💎 Subscribe to Macro Manv Pro")
+st.title("💎 Subscribe to the Macro Manv Rates Dashboard")
 st.markdown(
     '<p style="color:#94a8c9;font-size:15px;margin-top:-4px;">'
-    "Research-grade rates RV analytics. Same login, same dashboard, full "
-    "Pro tier unlocked instantly. Bundle includes a complimentary paid "
-    "Macro Manv newsletter subscription."
+    "Research-grade rates RV analytics: the Trade Scanner, Trade Builder, "
+    "Backtester, Regime detector, PCA Backtest and Vol Surface, on top of "
+    "every free and semi-pro page. The newsletter is a separate subscription "
+    "on Substack."
     "</p>",
     unsafe_allow_html=True,
 )
 st.divider()
 
-
-# ── Hard-fail early if Stripe is not configured ─────────────────────────
-if not stripe_configured():
-    st.error(
-        "💳 **Subscribe is not yet wired up.** Stripe API keys are not "
-        "configured for this deployment. If you reached this page from a "
-        "post promising the beta is live, please email "
-        "**ratesteam@macromanv.com** — the link should be working again soon."
-    )
-    st.caption(
-        "Admin: set `STRIPE_SECRET_KEY` and the Price IDs in your "
-        "Streamlit Cloud secrets per `legal/STRIPE_SETUP.md`."
-    )
-    st.stop()
+_configured = stripe_configured()
+_founding_open = founding_available() if _configured else True
+_founding_cfg = TIER_CONFIG["founding"]
+_pro_cfg = TIER_CONFIG["pro"]
+_corporate_mailto = (f"mailto:{RATES_TEAM_EMAIL}?"
+                     + urlencode({"subject": "Macro Manv corporate licence"}))
 
 
-# ── Tier picker ──────────────────────────────────────────────────────────
-st.subheader("Pick your tier")
-col_found, col_pro = st.columns(2)
+def _card(*, colour: str, bg: str, label: str, price: str, per: str,
+          body: str, footer: str = "") -> str:
+    return f"""
+        <div style="background:{bg};border-left:4px solid {colour};
+                    padding:16px 18px;border-radius:8px;height:100%;">
+          <div style="color:{colour};font-size:11px;letter-spacing:1.5px;
+                      font-weight:700;margin-bottom:6px">{label}</div>
+          <div style="color:#e8eef9;font-size:30px;font-weight:700;
+                      margin:6px 0">{price}<span style="font-size:13px;
+                      color:#94a8c9">&nbsp;{per}</span></div>
+          <div style="color:#94a8c9;font-size:12px;line-height:1.5">{body}</div>
+          {footer}
+        </div>
+    """
+
+
+# ── The three ways in ────────────────────────────────────────────────────
+col_found, col_pro, col_corp = st.columns(3)
 
 with col_found:
-    st.markdown(
-        """
-        <div style="background:#1a3056;border-left:4px solid #a78bfa;
-                    padding:16px 18px;border-radius:8px;height:100%;">
-          <div style="color:#a78bfa;font-size:11px;letter-spacing:1.5px;
-                      font-weight:700;margin-bottom:6px">
-            🔒 FOUNDING — LIMITED TO 100
-          </div>
-          <div style="color:#e8eef9;font-size:32px;font-weight:700;
-                      margin:6px 0">$29<span style="font-size:13px;
-                      color:#94a8c9">&nbsp;/ month</span></div>
-          <div style="color:#94a8c9;font-size:12px;line-height:1.5">
-            Locked at $29/mo for <b>10 years</b> as long as your
-            subscription stays continuously active.<br><br>
-            Same access as Pro. Different price. After the first 100,
-            this rate is gone.
-          </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
+    if _founding_open:
+        _seats = ""
+        if _configured:
+            _left = _founding_cfg["limit"] - founding_seats_taken()
+            _seats = (f"<div style='color:#a78bfa;font-size:11px;margin-top:10px'>"
+                      f"{_left} of {_founding_cfg['limit']} seats left</div>")
+        st.markdown(_card(
+            colour="#a78bfa", bg="#1a3056",
+            label="🔒 FOUNDING · FIRST 100",
+            price=f"${_founding_cfg['price_usd']}", per="/ month",
+            body=("Everything in Pro, locked at $49 a month for <b>10 years</b> "
+                  "while your subscription stays active. When the 100 seats "
+                  "go, so does this rate."),
+            footer=_seats,
+        ), unsafe_allow_html=True)
+    else:
+        st.markdown(_card(
+            colour="#6a7e9e", bg="#122340",
+            label="🔒 FOUNDING · SOLD OUT",
+            price=f"${_founding_cfg['price_usd']}", per="/ month",
+            body="All 100 Founding seats are taken. Pro is open.",
+        ), unsafe_allow_html=True)
 
 with col_pro:
+    st.markdown(_card(
+        colour="#4fc3f7", bg="#0e1f3a",
+        label="⚡ PRO",
+        price=f"${_pro_cfg['price_usd']}", per="/ month",
+        body=("The full Pro dashboard: Scanner, Trade Builder, Backtester, "
+              "Regime, PCA Backtest, Vol Surface, plus every semi-pro page. "
+              "Monthly, cancel any time."),
+    ), unsafe_allow_html=True)
+
+with col_corp:
+    st.markdown(_card(
+        colour="#fbbf24", bg="#1a1106",
+        label="🏛️ CORPORATE LICENCE",
+        price=CORPORATE_PRICE_LABEL, per="/ month",
+        body=("Dashboard access for a desk or a firm, set up and billed "
+              "directly with the rates team."),
+        footer=(f"<div style='margin-top:10px'><a href='{_corporate_mailto}' "
+                "style='color:#fbbf24;font-size:12px;font-weight:700;"
+                "text-decoration:none'>Reach out →</a></div>"),
+    ), unsafe_allow_html=True)
+
+st.write("")
+
+# ── The newsletter is its own subscription ───────────────────────────────
+nl_text, nl_btn = st.columns([3, 1.4])
+with nl_text:
     st.markdown(
-        """
-        <div style="background:#0e1f3a;border-left:4px solid #4fc3f7;
-                    padding:16px 18px;border-radius:8px;height:100%;">
-          <div style="color:#4fc3f7;font-size:11px;letter-spacing:1.5px;
-                      font-weight:700;margin-bottom:6px">
-            ⚡ PRO — STANDARD
-          </div>
-          <div style="color:#e8eef9;font-size:32px;font-weight:700;
-                      margin:6px 0">$49<span style="font-size:13px;
-                      color:#94a8c9">&nbsp;/ month</span></div>
-          <div style="color:#94a8c9;font-size:12px;line-height:1.5">
-            Full Pro tier — Scanner, Backtester, Trade Builder,
-            Regime, PCA Backtest, Vol Surface, Watchlist + the paid
-            Macro Manv newsletter.<br><br>
-            Standard monthly subscription. Cancel any time.
-          </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
+        "📨 **The Macro Manv newsletter** is a separate subscription, "
+        "free or paid, on Substack."
+    )
+with nl_btn:
+    st.link_button(
+        "Sign up on Substack",
+        SUBSTACK_SIGNUP_URL + "?" + urlencode({
+            "utm_source": "dashboard", "utm_medium": "subscribe_page",
+            "utm_campaign": "newsletter"}),
+        use_container_width=True,
     )
 
-st.write("")
+st.divider()
 
-# Read ?tier= query param so deep-links from email / LinkedIn can preselect
-_default_tier = "founding"
-try:
-    _qp_tier = st.query_params.get("tier", "").lower().strip()
-    if _qp_tier in ("founding", "pro"):
-        _default_tier = _qp_tier
-except Exception:
-    pass
 
-# Build the option list. Direct tiers are always shown. Substack-channel
-# tiers appear only when Price IDs are configured — the "save 10% direct"
-# framing only makes sense when both channels are live.
-_options = ["founding", "pro"]
-_labels  = {
-    "founding": "🔒 Founding — $29/mo (10-yr lock)",
-    "pro":      "⚡ Pro — $49/mo (standard)",
-}
-if substack_channel_enabled():
-    _options += ["founding_substack", "pro_substack"]
-    _labels["founding_substack"] = "🪶 Founding via Substack — $32/mo (10% more, billed through Substack)"
-    _labels["pro_substack"]      = "🪶 Pro via Substack — $54/mo (10% more, billed through Substack)"
+# ── Checkout ─────────────────────────────────────────────────────────────
+if not _configured:
     st.info(
-        "💡 **Save 10% by subscribing direct.** Substack-channel options "
-        "exist for readers who prefer one-bill-everywhere — but the same "
-        "access is 10% cheaper via the direct Stripe tier."
+        "💳 **Card checkout isn't switched on yet.** Email "
+        f"**{RATES_TEAM_EMAIL}** and we'll set you up directly."
+    )
+    st.caption("Admin: add `STRIPE_SECRET_KEY` to the Streamlit Cloud secrets.")
+else:
+    st.subheader("Pick your plan")
+    _options = (["founding"] if _founding_open else []) + ["pro"]
+    _labels = {
+        "founding": "🔒 Founding — $49 a month, locked for 10 years",
+        "pro":      "⚡ Pro — $99 a month",
+    }
+    _default = "founding" if _founding_open else "pro"
+    try:
+        _qp_tier = str(st.query_params.get("tier", "")).lower().strip()
+        if _qp_tier in _options:
+            _default = _qp_tier
+    except Exception:
+        pass
+
+    tier = st.radio(
+        "Select plan",
+        options=_options,
+        index=_options.index(_default),
+        format_func=lambda t: _labels.get(t, t),
+        horizontal=len(_options) == 2,
+        label_visibility="collapsed",
     )
 
-tier = st.radio(
-    "Select tier",
-    options=_options,
-    index=_options.index(_default_tier) if _default_tier in _options else 0,
-    format_func=lambda t: _labels.get(t, t),
-    horizontal=(len(_options) == 2),
-    label_visibility="collapsed",
-)
+    st.write("")
+    st.subheader("Your email")
+    email = st.text_input(
+        "Email",
+        placeholder="you@example.com",
+        help="This becomes your login. Your sign-in link goes here after payment.",
+        label_visibility="collapsed",
+    )
+    st.caption("✓ Pro dashboard access straight after payment  ·  "
+               "✓ Sign-in link by email  ·  ✓ Cancel any time")
+
+    if st.button(
+        "💳 Subscribe — pay by card",
+        type="primary",
+        use_container_width=True,
+        disabled=(not email.strip() or "@" not in email),
+    ):
+        if "@" not in email or "." not in email.split("@")[-1]:
+            st.error("That email looks invalid. Try again.")
+        else:
+            try:
+                with st.spinner("Opening secure checkout..."):
+                    checkout_url = create_checkout_session(email.strip(), tier)
+                _safe = html.escape(checkout_url, quote=True)
+                st.success("Taking you to Stripe...")
+                st.markdown(
+                    f'<meta http-equiv="refresh" content="0; url={_safe}">'
+                    f'<p>If nothing happens, <a href="{_safe}" target="_self">'
+                    "open Stripe Checkout</a>.</p>",
+                    unsafe_allow_html=True,
+                )
+                st.stop()
+            except Exception as e:
+                st.error(f"Could not open checkout: {e}")
+                st.info(f"If this keeps happening, email **{RATES_TEAM_EMAIL}** "
+                        "and we'll set you up directly.")
 
 st.write("")
 
-
-# ── Email + checkout ────────────────────────────────────────────────────
-st.subheader("Your email")
-email = st.text_input(
-    "Email",
-    placeholder="you@example.com",
-    help=("This becomes your login. It's also the email we use to gift "
-          "you a complimentary paid Macro Manv newsletter subscription."),
-    label_visibility="collapsed",
-)
-
-st.caption(
-    "💡 **What's included:**  "
-    "✓ Full Pro dashboard access  ·  "
-    "✓ Complimentary paid Substack subscription  ·  "
-    "✓ Cancel anytime via Stripe."
-)
-
-st.write("")
-
-if st.button(
-    f"💳 Subscribe — pay via Stripe",
-    type="primary",
-    use_container_width=True,
-    disabled=(not email.strip() or "@" not in email),
-):
-    if "@" not in email or "." not in email.split("@")[-1]:
-        st.error("That email looks invalid. Try again.")
-    else:
-        try:
-            with st.spinner("Creating checkout session..."):
-                checkout_url = create_checkout_session(email.strip(), tier)
-            st.success("Redirecting to Stripe...")
-            # Use a meta-refresh + link as fallback
-            st.markdown(
-                f'<meta http-equiv="refresh" content="0; url={checkout_url}">'
-                f'<p>If you are not redirected, '
-                f'<a href="{checkout_url}" target="_self">click here to '
-                f'open Stripe Checkout</a>.</p>',
-                unsafe_allow_html=True,
-            )
-            st.stop()
-        except Exception as e:
-            st.error(f"Could not create checkout session: {e}")
-            st.info(
-                "If this keeps failing, email **ratesteam@macromanv.com** "
-                "and I'll set you up manually."
-            )
+# ── Lost sign-in link ────────────────────────────────────────────────────
+with st.expander("Already subscribed? Get your sign-in link"):
+    with st.form("sub_link", clear_on_submit=False, border=False):
+        _link_email = st.text_input("Subscriber email", placeholder="you@example.com")
+        if st.form_submit_button("Email me my sign-in link", use_container_width=True):
+            _e = _link_email.strip().lower()
+            if "@" not in _e:
+                st.error("Enter the email you subscribed with.")
+            else:
+                from dashboard.state import _subscriber_emails, send_subscriber_sign_in_email
+                if _e in _subscriber_emails():
+                    send_subscriber_sign_in_email(_e)
+                # Same answer either way, so the form doesn't reveal who subscribes.
+                st.success(f"If {_e} has an active subscription, its sign-in "
+                           "link is on its way. Check spam if it hasn't arrived "
+                           "in a few minutes.")
 
 st.divider()
 
 
 # ── FAQ ──────────────────────────────────────────────────────────────────
-with st.expander("FAQ — billing, cancellation, the Substack bundle"):
+with st.expander("FAQ — billing, sign-in, cancelling"):
     st.markdown(
-        """
-**How does the Substack subscription work?**
-After payment, your email goes into a complimentary-subscription queue.
-I bulk-upload to Substack daily — your free paid Macro Manv subscription
-typically activates within 24 hours. You'll get a Substack email
-confirming.
+        f"""
+**Is the newsletter included?**
+No. The dashboard and the newsletter are separate subscriptions. The
+newsletter's free and paid plans are on
+[Substack]({SUBSTACK_SIGNUP_URL}).
+
+**How do I sign in?**
+After payment you land on the dashboard already signed in, and your
+sign-in link arrives by email. Bookmark it. Lost it? Use *Already
+subscribed?* above.
 
 **Can I cancel?**
-Yes, any time, via Stripe Customer Portal (link in your receipt email).
-You keep access until the end of the current billing period.
+Yes, any time: email **{RATES_TEAM_EMAIL}**. You keep access to the end of
+the month you've paid for.
 
-**What if I'm already a paid Substack subscriber?**
-Reply to the welcome email — I'll either credit you a month on Substack
-or refund the overlap.
+**What does the Founding lock mean?**
+Your rate stays at $49 a month for 10 years, as long as the subscription
+stays continuously active. Cancel and come back later and you rejoin at the
+Pro rate.
 
-**What does the 10-year Founding price lock mean?**
-As long as your subscription stays continuously active, your rate stays
-at $29/mo for 10 years. If you cancel and re-subscribe later, you join
-at the then-current public rate ($49 or higher).
+**What's a corporate licence?**
+Dashboard access for a desk or a firm at {CORPORATE_PRICE_LABEL} a month,
+arranged and invoiced directly. Write to **{RATES_TEAM_EMAIL}**.
 
 **Is this regulated financial advice?**
-No. See the Methodology page and the Pro Terms — Macro Manv is a
-research-grade analytics product. Not investment advice. You're a
-sophisticated user.
+No. See the Methodology page and the Pro Terms. Macro Manv is a
+research-grade analytics product, not investment advice.
 
 **Refund policy?**
-Cancel within 7 days of first payment for a full refund, no questions
-asked. After that, standard month-to-month — cancel any time, no
-refunds for partial months.
+Cancel within 7 days of your first payment for a full refund. After that
+it's month to month: cancel any time, with no refunds for part-months.
         """
     )
 
 st.caption(
-    "Macro Manv is run by Manveer Sahota. Payment processing by Stripe. "
-    "Newsletter delivery via Substack. Dashboard hosted on Streamlit Cloud."
+    "Macro Manv is run by Manveer Sahota. Payments by Stripe, charged in US "
+    "dollars. Newsletter on Substack. Dashboard hosted on Streamlit Cloud."
 )

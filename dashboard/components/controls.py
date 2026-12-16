@@ -99,6 +99,7 @@ def render_sidebar_controls(public: bool = False) -> None:
     user_label = st.session_state.get("site_user", "") or "Guest"
     role = ("Admin" if is_admin() else
             "Beta" if st.session_state.get("site_user_email") else
+            "Subscriber" if st.session_state.get("site_sub_email") else
             "Viewer")
     st.sidebar.markdown(
         f"<div class='mm-side-user'>Signed in as <b>{_html.escape(user_label)}</b>"

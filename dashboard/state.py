@@ -312,6 +312,7 @@ def _clear_user_session_state() -> None:
         # Auth markers being set right after this call:
         "site_authenticated", "site_admin", "site_user",
         "site_user_email", "site_user_id", "page_lock", "site_role",
+        "site_sub_email",
     }
     for k in list(st.session_state.keys()):
         if k not in keep:
@@ -530,6 +531,9 @@ def auth_query_string() -> str:
     _beta_email = st.session_state.get("site_user_email", "")
     if _beta_email:
         return f"?auth={_auth_token(f'beta:{_beta_email}')}"
+    _sub_email = st.session_state.get("site_sub_email", "")
+    if _sub_email:
+        return f"?auth={_auth_token(f'sub:{_sub_email}')}"
     if st.session_state.get("site_authenticated"):
         return f"?auth={_auth_token('viewer')}"
     return ""
@@ -598,7 +602,103 @@ def _restore_auth_from_query_params() -> bool:
                 return True
     except Exception:
         pass
+    # Paying dashboard subscribers (Founding / Pro). Stripe is the record, so
+    # a cancelled subscription's link stops working within ten minutes.
+    try:
+        for _email in _subscriber_emails():
+            if qp == _auth_token(f"sub:{_email}"):
+                _set_subscriber_session(_email)
+                return True
+    except Exception:
+        pass
     return False
+
+
+# ── Dashboard subscribers (paid through Stripe on /Subscribe) ───────────────
+
+def _subscriber_emails() -> set:
+    """Everyone with Founding or Pro: active Stripe subscriptions, plus any
+    manual grants in data/subscriber_tiers.json."""
+    emails = set()
+    try:
+        from dashboard.components.stripe_integration import active_dashboard_subscribers
+        emails |= set(active_dashboard_subscribers())
+    except Exception:
+        pass
+    try:
+        from dashboard.components.tiers import _load as _load_tiers
+        emails |= {e for e, t in _load_tiers().items() if t in ("pro", "founding")}
+    except Exception:
+        pass
+    return emails
+
+
+def subscriber_sign_in_url(email: str) -> str:
+    """The subscriber's own sign-in link. It works while they have access."""
+    from dashboard.components.stripe_integration import dashboard_url
+    email = (email or "").strip().lower()
+    return f"{dashboard_url()}/?auth={_auth_token(f'sub:{email}')}"
+
+
+def _set_subscriber_session(email: str) -> None:
+    email = (email or "").strip().lower()
+    st.session_state["site_authenticated"] = True
+    st.session_state["site_admin"]         = False
+    st.session_state["site_user"]          = email
+    st.session_state["site_sub_email"]     = email
+
+
+def sign_in_subscriber(email: str, how: str = "subscriber") -> None:
+    """Sign this browser session in as a paying subscriber."""
+    email = (email or "").strip().lower()
+    _clear_user_session_state()
+    _set_subscriber_session(email)
+    ip = _get_client_ip()
+    _send_login_email(email, "(stripe)", how, ip)
+    _log_login(email, how, ip)
+    st.query_params["auth"] = _auth_token(f"sub:{email}")
+
+
+def send_subscriber_sign_in_email(email: str, tier: str = "", welcome: bool = False) -> None:
+    """Email a subscriber their sign-in link. Fire-and-forget; silently
+    skipped if the Gmail credentials aren't set."""
+    gmail_user = _secret("GMAIL_USER", "")
+    gmail_pass = _secret("GMAIL_APP_PASSWORD", "")
+    email = (email or "").strip().lower()
+    if not gmail_user or not gmail_pass or "@" not in email:
+        return
+    url = subscriber_sign_in_url(email)
+    plan = {"founding": "Founding", "pro": "Pro"}.get(tier, "")
+    opening = (f"Thanks for subscribing to the Macro Manv rates dashboard"
+               f"{' (' + plan + ')' if plan else ''}.\n\n" if welcome else
+               "Here is your sign-in link for the Macro Manv rates dashboard.\n\n")
+    body = (
+        opening
+        + f"{url}\n\n"
+        "Bookmark it. It opens the dashboard signed in as "
+        f"{email}, and it keeps working while your subscription is active. "
+        "Anyone with the link gets your access, so keep it to yourself. "
+        "If you lose it, ask for it again from the Subscribe page.\n\n"
+        "To cancel, or for anything else, reply to this email or write to "
+        "ratesteam@macromanv.com.\n\n"
+        "Macro Manv\n"
+    )
+
+    def _send():
+        try:
+            msg = MIMEText(body)
+            msg["Subject"]  = ("Welcome to the Macro Manv rates dashboard" if welcome
+                               else "Your Macro Manv dashboard sign-in link")
+            msg["From"]     = f"Macro Manv <{gmail_user}>"
+            msg["To"]       = email
+            msg["Reply-To"] = "ratesteam@macromanv.com"
+            with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=10) as s:
+                s.login(gmail_user, gmail_pass)
+                s.send_message(msg)
+        except Exception:
+            pass
+
+    threading.Thread(target=_send, daemon=True).start()
 
 
 def _desk_app_session() -> bool:
@@ -639,6 +739,13 @@ def ensure_session_auth() -> bool:
     it decides what to list, and by password_gate. Returns whether the session is signed in."""
     if not st.session_state.get("site_authenticated"):
         _restore_auth_from_query_params()
+    try:
+        if st.query_params.get("stripe_session"):
+            # A reader back from Stripe Checkout isn't signed in yet: handle the
+            # return here, before the sign-in screen can stop the page.
+            _handle_stripe_callback()
+    except Exception:
+        pass
     if not st.session_state.get("site_authenticated") and _desk_app_session():
         import os
         st.session_state["site_authenticated"] = True
@@ -974,12 +1081,15 @@ def _handle_stripe_callback() -> None:
         st.session_state[flag_key] = True
 
         if result.get("ok"):
+            _email = result.get("email", "")
+            sign_in_subscriber(_email, f"subscriber:{result.get('tier')}")
+            st.session_state[flag_key] = True   # sign-in cleared session state
+            if result.get("first_time"):
+                send_subscriber_sign_in_email(_email, result.get("tier", ""), welcome=True)
             st.success(
-                f"🎉 **Subscription active.** {result.get('message','')}  "
-                f"Your dashboard access has been upgraded to "
-                f"`{result.get('tier')}`. A complimentary paid Macro Manv "
-                f"newsletter subscription will arrive in your inbox within "
-                f"24 hours."
+                f"🎉 **You're in.** {result.get('message','')}  "
+                f"Your sign-in link is on its way to {_email}. Bookmark it "
+                "for next time."
             )
         else:
             st.warning(

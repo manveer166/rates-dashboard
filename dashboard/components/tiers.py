@@ -76,7 +76,16 @@ def get_tier_for_email(email: str) -> str:
     if not email:
         return "free"
     rows = _load()
-    return rows.get(email.lower().strip(), "free")
+    local = rows.get(email.lower().strip(), "free")
+    if local != "free":
+        return local
+    # Stripe is the record for dashboard subscriptions: the local file is
+    # wiped on every Streamlit Cloud redeploy, Stripe isn't.
+    try:
+        from dashboard.components.stripe_integration import stripe_tier_for_email
+        return stripe_tier_for_email(email) or "free"
+    except Exception:
+        return "free"
 
 
 def current_user_tier() -> str:
