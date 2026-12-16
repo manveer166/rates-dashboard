@@ -262,41 +262,41 @@ def render_book() -> None:
     v = ledger.view()
     rows = [x for x in v["rows"] if not x["hidden"]]
     op, cl = [x for x in rows if x["open"]], [x for x in rows if not x["open"]]
-    st.caption(f"Every idea Singh has published, marked on the latest closes ({v.get('marked', '')}). "
-               "Entry is where to take a trade, the stop is the risk, and the target and the exit date are when it "
-               "comes off. P&L is bp per unit of DV01, after costs.")
     if not rows:
         st.info("No trades in the book yet.")
         return
-    t = v["totals"]
+    from dashboard.components import book_view as bv
+
+    head, sw = st.columns([4, 1.3])
+    with sw:
+        costs = st.toggle("Include trading costs", value=True, key="book_costs",
+                          help="Off shows every P&L figure, chart and E[return] before the round-trip cost of putting "
+                               "each trade on and taking it off: what the book would have made with free execution.")
+    head.caption(f"Every idea Singh has published, marked on the latest closes ({v.get('marked', '')}). Entry is where "
+                 "to take a trade, the stop is the risk, and the target and the exit date are when it comes off. P&L "
+                 f"is bp per unit of DV01, {'after' if costs else 'before'} costs. Click a trade's chart to open it.")
+    o_val, o_cost = bv.totals(op, costs)
+    c_val, c_cost = bv.totals(cl, costs)
     a, b, c = st.columns(3)
-    a.metric("Open P&L", f"{t['open_shown']:+.1f}bp", f"{t['n_open_shown']} open", delta_color="off")
-    b.metric("Closed P&L", f"{t['closed_shown']:+.1f}bp", f"{t['n_closed_shown']} closed", delta_color="off")
+    a.metric("Open P&L", f"{bv.bp(o_val)}bp", f"{len(op)} open" + ("" if costs else f" · costs {o_cost:.1f}bp added back"),
+             delta_color="off")
+    b.metric("Closed P&L", f"{bv.bp(c_val)}bp", f"{len(cl)} closed" + ("" if costs or not cl else f" · costs {c_cost:.1f}bp added back"),
+             delta_color="off")
     c.metric("Marked", v.get("marked", "") or "not yet")
-
-    def bp(x) -> str:
-        return "" if x is None else f"{x:+.1f}".replace("-", "\u2212")
-
-    def why(x) -> str:
-        w = x.get("why") or {}
-        if w.get("url"):
-            return f"[{w['title']}]({w['url']}), {w['date']}"
-        return str(w.get("line", "")).replace("|", "/")
-
-    def table(xs: list[dict]) -> str:
-        out = ["| Opened | Trade | Entry | Now | Stop | Target | Exit | Convexity | E[return] | Days | P&L bp | Why it is on |",
-               "|---|---|---:|---:|---:|---:|---|---:|---:|---:|---:|---|"]
-        for x in xs:
-            out.append(f"| {x['opened']} | {x['label']} | {x['entry']} | {x['now']} | {x['stop']} | {x['target']} "
-                       f"| {x.get('exit', '')} | {bp(x.get('conv'))} | {bp(x.get('eret'))} | {x['days']} "
-                       f"| **{bp(x['pnl'])}** | {why(x)} |")
-        return "\n".join(out)
+    if not costs:
+        net_o, _ = bv.totals(op, True)
+        flips = [x["label"] for x in rows if x.get("pnl") is not None and x["pnl"] < 0 <= x["pnl"] + (x.get("tcost") or 0)]
+        st.info(f"With no costs the open trades would show {bv.bp(o_val)}bp instead of {bv.bp(net_o)}bp: costs take "
+                f"{o_cost:.1f}bp off the open book" + (f" and {c_cost:.1f}bp off the closed trades." if cl else ".")
+                + (f" {len(flips)} trade{'s' if len(flips) != 1 else ''} would be level or in profit rather than "
+                   f"losing: {', '.join(flips)}." if flips else " No trade changes from a loss to a profit."))
+    st.markdown(bv.CSS, unsafe_allow_html=True)
 
     if op:
         st.subheader("Open")
-        st.markdown(table(op))
+        st.markdown(bv.table(op, costs, "open"), unsafe_allow_html=True)
         st.caption("Convexity and E[return] are bp of yield a year for the side held: expected return is carry and "
-                   "roll plus convexity, less round-trip costs.")
+                   "roll plus convexity" + (", less round-trip costs." if costs else ", before costs."))
         st.subheader("The case for each trade")
         for x in op:
             r, w = x.get("reasons") or {}, x.get("why") or {}
@@ -311,7 +311,7 @@ def render_book() -> None:
                         st.markdown(f"**{lab}:** {txt}")
     if cl:
         st.subheader("Closed")
-        st.markdown(table(cl))
+        st.markdown(bv.table(cl, costs, "closed"), unsafe_allow_html=True)
 
 
 def _librarian(runs: list[dict]) -> None:
