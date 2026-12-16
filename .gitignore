@@ -91,6 +91,7 @@ tests/test_intel_articles.py
 tests/test_mark_published.py
 tests/test_private_library.py
 tests/test_retime.py
+tests/test_revise.py
 tests/test_roi.py
 tests/test_rounding.py
 tests/test_similar.py

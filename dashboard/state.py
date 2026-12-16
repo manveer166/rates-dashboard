@@ -468,7 +468,9 @@ def _get_client_ip() -> str:
     return "unknown"
 
 
-ADMIN_PASSWORD  = _secret("ADMIN_PASSWORD", "manveer")
+# No default: this repo is public, so a fallback here would be a password anyone can read. With no
+# ADMIN_PASSWORD in the secrets, admin sign-in by password is off (the Mac app's own copy still opens as admin).
+ADMIN_PASSWORD  = str(_secret("ADMIN_PASSWORD", "")).strip()
 
 # Optional recovery code — accepted in place of ADMIN_PASSWORD when the
 # primary password is forgotten. Generate with:
@@ -822,7 +824,7 @@ section[data-testid="stSidebar"],
 }
 
 .mm-signin-brand { text-align: center; margin: 0 0 22px; }
-.mm-signin-brand img { width: 108px; height: auto; }
+.mm-signin-brand img { width: 120px; height: auto; display: inline-block; }
 .mm-signin-brand h1 {
     font-size: 26px !important; margin: 18px 0 4px !important;
     letter-spacing: -0.02em !important;
@@ -870,7 +872,7 @@ def _sign_in_full(username: str, pw: str) -> None:
     """Username + password login: admin, viewer, page password or beta tester."""
     if not username.strip():
         st.error("Enter your name or beta email.")
-    elif pw == ADMIN_PASSWORD or (
+    elif (ADMIN_PASSWORD and pw == ADMIN_PASSWORD) or (
             ADMIN_BACKUP_CODE and pw == ADMIN_BACKUP_CODE):
         ip = _get_client_ip()
         # Distinguish backup-code logins in the audit email
