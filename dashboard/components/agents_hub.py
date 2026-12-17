@@ -25,6 +25,18 @@ ICONS = ROOT / "agents" / "icons"
 SAMPLE_BOOK = ROOT / "agents" / "samples" / "sample_book.csv"
 FEED_URL = os.environ.get("AGENTS_FEED_URL",
                           "https://raw.githubusercontent.com/manveer166/rates-dashboard/agents-feed").rstrip("/")
+
+
+def _feed_token() -> str:
+    """Read-only GitHub token for the feed, needed once the repo is private. It lives in the Streamlit secrets
+    (or the environment) as AGENTS_FEED_TOKEN and is never written in the code."""
+    try:
+        tok = str(st.secrets.get("AGENTS_FEED_TOKEN", "") or "")
+    except Exception:  # no secrets file at all
+        tok = ""
+    return (tok or os.environ.get("AGENTS_FEED_TOKEN", "")).strip()
+
+
 # where the deployed dashboard keeps the published feed: the same paths the agents' code reads on the Mac
 FILES = {"feed.json": DATA / "feed" / "feed.json",
          "agents/librarian/library.db": DATA / "agents" / "librarian" / "library.db",
@@ -62,7 +74,9 @@ def _sync_files(max_age: int = 600) -> None:
         if dest.exists() and time.time() - dest.stat().st_mtime < max_age:
             continue
         try:
-            r = requests.get(f"{FEED_URL}/{rel}", timeout=30)
+            tok = _feed_token()
+            r = requests.get(f"{FEED_URL}/{rel}", timeout=30,
+                             headers={"Authorization": f"Bearer {tok}"} if tok else None)
             if r.ok and r.content:
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 tmp = dest.with_suffix(dest.suffix + ".part")
