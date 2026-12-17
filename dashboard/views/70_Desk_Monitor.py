@@ -57,19 +57,18 @@ if live.empty:
 else:
     fut = live[live["symbol"].isin(UST_FUTURES)]
     idx = live[live["symbol"].isin(YIELD_INDICES)]
-    cols = st.columns(len(fut) + len(idx))
-    for col, (_, r) in zip(cols, fut.iterrows()):
-        if r["prev_close"]:
-            bp = -(r["last"] - r["prev_close"]) / DV01_100[r["symbol"]]
-            col.metric(SHORT[r["symbol"]], f"{r['last']:.3f}", f"{bp:+.1f}bp", delta_color="inverse")
-        else:
-            col.metric(SHORT[r["symbol"]], f"{r['last']:.3f}")
-    for col, (_, r) in zip(cols[len(fut):], idx.iterrows()):
-        name = f"{YIELD_INDICES[r['symbol']]} yield"
-        if r["prev_close"]:
-            col.metric(name, f"{r['last']:.3f}", f"{(r['last'] - r['prev_close']) * 100:+.1f}bp", delta_color="inverse")
-        else:
-            col.metric(name, f"{r['last']:.3f}")
+
+    def _tick(label: str, last: float, bp) -> str:
+        if bp is None or not np.isfinite(bp):
+            return f"<div class='t'><span class='l'>{label}</span><span class='v'>{last:.3f}</span></div>"
+        cls = "mm-flat" if abs(bp) < 0.05 else ("mm-up" if bp > 0 else "mm-dn")
+        return f"<div class='t'><span class='l'>{label}</span><span class='v'>{last:.3f}</span><span class='d {cls}'>{bp:+.1f}bp</span></div>"
+
+    ticks = [_tick(SHORT[r["symbol"]], r["last"], -(r["last"] - r["prev_close"]) / DV01_100[r["symbol"]] if r["prev_close"] else None)
+             for _, r in fut.iterrows()]
+    ticks += [_tick(f"{YIELD_INDICES[r['symbol']]} yield", r["last"], (r["last"] - r["prev_close"]) * 100 if r["prev_close"] else None)
+              for _, r in idx.iterrows()]
+    st.markdown(f"<div class='mm-ticker'>{''.join(ticks)}</div>", unsafe_allow_html=True)
     t = pd.Timestamp(fut["time"].max())
     t = t.tz_convert("Europe/London") if t.tzinfo else t
     st.caption(f"Treasury futures delayed about ten minutes, last print {t:%H:%M} London; the bp figure is the yield move the price change "
@@ -88,7 +87,8 @@ with left:
             return
         g = g.copy()
         g["Level"] = [f"{v:.3f}" if u == "%" else f"{v:+.1f}" for v, u in zip(g["Level"], g["Unit"])]
-        g = g.drop(columns=["Unit", "Kind"]).rename(columns={"1d (bp)": "1d", "1w (bp)": "1w", "1m (bp)": "1m", "Vol (bp/day)": "Vol", "3m roll (bp)": "Roll 3m", "1y %ile": "%ile 1y"})
+        as_of = g["As of"].mode().iat[0] if len(g) else ""
+        g = g.drop(columns=["Unit", "Kind", "As of"]).rename(columns={"1d (bp)": "1d", "1w (bp)": "1w", "1m (bp)": "1m", "Vol (bp/day)": "Vol", "3m roll (bp)": "Roll 3m", "1y %ile": "%ile 1y"})
 
         def shade(v):
             if pd.isna(v) or abs(v) < 1.5:
@@ -103,6 +103,7 @@ with left:
         sty = (g.style.format({c: "{:+.1f}" for c in ["1d", "1w", "1m", "Roll 3m"]} | {"z 3m": "{:+.2f}", "z 1y": "{:+.2f}", "%ile 1y": "{:.0f}", "Vol": "{:.1f}"}, na_rep="")
                .map(shade, subset=["z 3m", "z 1y"]).map(tone, subset=["1d", "1w", "1m"]))
         st.dataframe(sty, hide_index=True, width="stretch", row_height=28, height=28 * (len(g) + 1) + 4)
+        st.caption(f"As of {as_of}.")
 
     tabs = st.tabs([S.MARKETS[m][0] for m in S.STANDARD] + ["Spreads"])
     for tab, market in zip(tabs, S.STANDARD):
@@ -132,16 +133,16 @@ with right:
             fmt = (lambda v: f"{v:.3f}%") if s.unit == "%" else (lambda v: f"{v:+.1f}bp")
             roll = S.roll_3m(df, s)
             st.markdown(f"**{s.label}** · as of {stt['as_of']:%a %d %b}")
-            a = st.columns(4)
-            a[0].metric("Level", fmt(stt["level"]), f"{stt['d1']:+.1f}bp", delta_color="inverse")
-            a[1].metric("1 week", f"{stt['w1']:+.1f}bp")
-            a[2].metric("1 month", f"{stt['m1']:+.1f}bp")
-            a[3].metric("Roll, 3m", "n/a" if not np.isfinite(roll) else f"{roll:+.1f}bp", help="Change in the level over three months if the curve does not move.")
-            b = st.columns(4)
-            b[0].metric("z, 3m", f"{stt['z3m']:+.2f}")
-            b[1].metric("z, 1y", f"{stt['z1y']:+.2f}")
-            b[2].metric("%ile, 1y", f"{stt['pct1y']:.0f}")
-            b[3].metric("Vol, bp/day", f"{stt['vol']:.1f}")
+
+            def _chg(v: float) -> str:
+                cls = "mm-flat" if not np.isfinite(v) or abs(v) < 0.05 else ("mm-up" if v > 0 else "mm-dn")
+                return f"<span class='{cls}'>{v:+.1f}</span>"
+
+            figures = [("Level", fmt(stt["level"])), ("1 day, bp", _chg(stt["d1"])), ("1 week, bp", _chg(stt["w1"])), ("1 month, bp", _chg(stt["m1"])),
+                       ("z, 3m", f"{stt['z3m']:+.2f}"), ("z, 1y", f"{stt['z1y']:+.2f}"), ("%ile, 1y", f"{stt['pct1y']:.0f}"),
+                       ("Vol, bp/day", f"{stt['vol']:.1f}"), ("Roll 3m, bp", "n/a" if not np.isfinite(roll) else f"{roll:+.1f}")]
+            st.markdown("<div class='mm-kv'>" + "".join(f"<div class='k'><div class='l'>{k}</div><div class='v'>{v}</div></div>" for k, v in figures)
+                        + "</div>", unsafe_allow_html=True)
             h = x.tail(504)
             fig = go.Figure()
             fig.add_trace(go.Scatter(x=h.index, y=h.values, mode="lines", name=s.label, line=dict(color="#4fc3f7", width=1.6)))
@@ -151,7 +152,8 @@ with right:
                               annotation_font_size=10)
             fig.update_layout(template=PLOTLY_THEME, height=280, margin=dict(l=8, r=44, t=8, b=8), yaxis_title=None, showlegend=False)
             st.plotly_chart(fig, width="stretch")
-            st.caption(f"One-year range {fmt(stt['lo1y'])} to {fmt(stt['hi1y'])}, mean {fmt(stt['mean1y'])}. Lines are the one-year mean and two standard deviations either side.")
+            st.caption(f"One-year range {fmt(stt['lo1y'])} to {fmt(stt['hi1y'])}, mean {fmt(stt['mean1y'])}. Lines are the one-year mean and two standard "
+                       "deviations either side. Roll is the change in the level over three months if the curve does not move.")
             if s.kind != "outright":
                 w = S.dv01_weights(df, s)
                 if w:

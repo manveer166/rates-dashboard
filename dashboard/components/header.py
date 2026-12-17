@@ -293,6 +293,17 @@ def inject_global_css() -> None:
     [data-testid="stExpander"] details { border: 1px solid var(--c-line) !important; border-radius: var(--r-md) !important; background: transparent; }
     [data-testid="stExpander"] summary { padding: 6px 10px !important; font-size: 12.5px; }
     hr, [data-testid="stDivider"] { border-color: var(--c-line) !important; opacity: 1; margin: 6px 0 !important; }
+    /* A ticker strip and a key-figure grid that wrap to the width they are given (st.metric truncates in a narrow column) */
+    .mm-ticker { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 4px; }
+    .mm-ticker .t { display: flex; align-items: baseline; gap: 8px; background: var(--c-bg-1); border: 1px solid var(--c-line); border-radius: var(--r-md); padding: 4px 9px; white-space: nowrap; }
+    .mm-ticker .l { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--c-text-2); }
+    .mm-ticker .v { font-family: var(--mono); font-size: 13.5px; font-variant-numeric: tabular-nums; color: var(--c-text-1); }
+    .mm-ticker .d, .mm-kv .d { font-family: var(--mono); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+    .mm-up { color: var(--c-danger); } .mm-dn { color: var(--c-success); } .mm-flat { color: var(--c-text-3); }
+    .mm-kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 6px; margin: 2px 0 6px; }
+    .mm-kv .k { background: var(--c-bg-1); border: 1px solid var(--c-line); border-radius: var(--r-md); padding: 5px 9px 6px; min-width: 0; }
+    .mm-kv .l { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--c-text-2); white-space: nowrap; }
+    .mm-kv .v { font-family: var(--mono); font-size: 15px; font-variant-numeric: tabular-nums; color: var(--c-text-1); white-space: nowrap; }
     code, kbd { font-family: var(--mono) !important; font-size: 11.5px !important; background: var(--c-bg-2) !important; color: var(--c-text-2) !important; border-radius: 2px; padding: 1px 5px; }
 </style>
         """,
