@@ -506,6 +506,16 @@ def main():
     # ── Stale-cache banner (admin sees refresh button) ─────────────────────
     from dashboard.state import render_cache_freshness_banner
     render_cache_freshness_banner(stale_hours=24)
+    try:
+        from dashboard.components.data_health import render_data_health
+        from dashboard.components.user_alerts import render_fired
+        from dashboard import desk_data as _D
+        from fixed_income import structures as _S
+        _m = get_master_df()
+        render_data_health(_m)
+        render_fired(_S.frame(_m, _D.swap_curve()))
+    except Exception:  # noqa: BLE001
+        pass
 
     # ── Latest from Macro Manv + Bloomberg + FT (3-col RSS) ────────────────
     from dashboard.components.news import (

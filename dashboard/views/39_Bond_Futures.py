@@ -43,6 +43,7 @@ st.caption(
     "futures levels (no CTD / conversion-factor adjustment) — useful for "
     "directional + RV reads, not for delivery-basis trading."
 )
+st.info("For cheapest to deliver, net basis, implied repo and hedge ratios, bond by bond, use the **Futures Basis** page in the Desk section.")
 st.divider()
 
 

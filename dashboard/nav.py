@@ -60,6 +60,14 @@ SUBSCRIBE = NavPage("views/52_Subscribe.py", "Subscribe", ":material/workspace_p
 
 SECTIONS: list[tuple[str, list[NavPage]]] = [
     ("", [HOME]),
+    ("Desk", [
+        NavPage("views/70_Desk_Monitor.py",    "Desk Monitor",    ":material/monitor:"),
+        NavPage("views/71_Meeting_Pricing.py", "Meeting Pricing", ":material/account_balance:"),
+        NavPage("views/72_Swaps.py",           "Swaps",           ":material/swap_horiz:"),
+        NavPage("views/73_Futures_Basis.py",   "Futures Basis",   ":material/balance:"),
+        NavPage("views/74_Rich_Cheap.py",      "Rich / Cheap",    ":material/target:"),
+        NavPage("views/75_My_Alerts.py",       "My Alerts",       ":material/notifications_active:"),
+    ]),
     ("Markets", [
         NavPage("views/41_Morning.py",            "Morning Briefing", ":material/wb_twilight:"),
         NavPage("views/43_What_Changed.py",       "What Changed",     ":material/difference:"),
@@ -121,6 +129,7 @@ SECTIONS: list[tuple[str, list[NavPage]]] = [
         NavPage("views/12_Feature_Request.py", "Feature Request", ":material/lightbulb:"),
     ]),
     ("Publishing", [
+        NavPage("views/76_Pipeline.py",        "Pipeline",        ":material/event_note:",    ADMIN),
         NavPage("views/10_Alerts.py",          "Alerts",          ":material/notifications:", ADMIN),
         NavPage("views/21_AI_Post_Drafter.py", "AI Post Drafter", ":material/edit_note:",     ADMIN),
         NavPage("views/26_Social_Cards.py",    "Social Cards",    ":material/image:",         ADMIN),

@@ -128,3 +128,28 @@ class BoEFetcher(BaseFetcher):
         logger.info("BoE GLC: fetched %d rows for %s", len(df), list(df.columns))
         save_cache(cache_key, df)
         return df
+
+
+def fetch_ois_short_end(session=None) -> pd.DataFrame:
+    """The Bank's fitted SONIA OIS curve at monthly maturities out to five years, for the current month:
+    one row a day, columns = maturity in months, continuously compounded %. This is the curve meeting
+    pricing is read from when no meeting-dated swap traded."""
+    from data.fetchers.base import get_session
+    session = session or get_session()
+    r = session.get(GLC_URL + LATEST_ZIP, timeout=120, allow_redirects=True)
+    r.raise_for_status()
+    zf = zipfile.ZipFile(io.BytesIO(r.content))
+    parts = []
+    for n in zf.namelist():
+        if n.startswith("OIS daily data") and "current month" in n and n.endswith(".xlsx"):
+            raw = pd.read_excel(io.BytesIO(zf.read(n)), sheet_name="3. spot, short end", header=None)
+            head = next(i for i in range(8) if pd.to_numeric(raw.iloc[i, 1:6], errors="coerce").notna().all())
+            months = [int(round(float(m))) for m in raw.iloc[head, 1:]]
+            body = raw.iloc[head + 1:]
+            body = body[pd.to_datetime(body[0], errors="coerce").notna()]
+            parts.append(pd.DataFrame(body.iloc[:, 1:].apply(pd.to_numeric, errors="coerce").values,
+                                      index=pd.to_datetime(body[0]), columns=months))
+    if not parts:
+        return pd.DataFrame()
+    df = pd.concat(parts).sort_index()
+    return df[~df.index.duplicated(keep="last")].dropna(how="all")

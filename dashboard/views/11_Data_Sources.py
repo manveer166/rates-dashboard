@@ -28,6 +28,21 @@ render_page_header(current="Sources")
 st.title("📡 Data Sources")
 st.caption("All data series used across the dashboard, with FRED codes, source URLs, and current availability.")
 
+st.subheader("Which feeds are arriving")
+try:
+    from dashboard.components.data_health import render_data_health, render_feed_table
+    from dashboard.state import get_master_df as _gm
+    _m = _gm()
+    render_data_health(_m, quiet_when_ok=False)
+    render_feed_table(_m)
+    st.caption("Each feed is graded against how late its publisher normally runs. A feed that has stopped is named at the top of the "
+               "Home page and the Desk Monitor until it comes back. Swap curves are traded levels from DTCC's public swap repository; "
+               "Bund, gilt and JGB yields come daily from the Bundesbank, the Bank of England and Japan's Ministry of Finance; "
+               "MOVE comes from Yahoo because FRED no longer carries it.")
+except Exception as _e:  # noqa: BLE001
+    st.caption(f"Feed status unavailable: {_e}")
+st.divider()
+
 # ── Fetch latest data ────────────────────────────────────────────────────
 fetch_col1, fetch_col2 = st.columns([1, 3])
 with fetch_col1:

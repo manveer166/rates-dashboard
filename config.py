@@ -51,12 +51,10 @@ TREASURY_XML_FIELDS = {
 # ---------------------------------------------------------------------------
 SOFR_SERIES = {
     "SOFR":         "SOFR",               # Overnight SOFR
-    "SOFR_1Y":      "ICERATES1100USD1Y",  # ICE SOFR swap 1Y
-    "SOFR_2Y":      "ICERATES1100USD2Y",
-    "SOFR_5Y":      "ICERATES1100USD5Y",
-    "SOFR_10Y":     "ICERATES1100USD10Y",
-    "SOFR_30Y":     "ICERATES1100USD30Y",
 }
+# The SOFR swap curve (SOFR_1Y ... SOFR_30Y) is no longer a FRED series: ICE withdrew the ICERATES series
+# FRED used to carry. It now comes from traded swaps in DTCC's public repository (data/fetchers/sdr.py),
+# together with €STR, SONIA and Euribor swaps (ESTR_*, SONIA_*, EURIBOR_*).
 
 SOFR_TENOR_LABELS  = ["1Y", "2Y", "5Y", "10Y", "30Y"]
 SOFR_TENOR_COLUMNS = ["SOFR_1Y", "SOFR_2Y", "SOFR_5Y", "SOFR_10Y", "SOFR_30Y"]
@@ -81,17 +79,10 @@ CORP_SPREAD_SERIES = {
 # International government bond yields (FRED - monthly, ffilled to daily)
 # ---------------------------------------------------------------------------
 INTL_SERIES = {
-    # Germany (EUR proxy) - OECD/FRED monthly
-    "DE_2Y":   "IRLTST01DEM156N",   # Germany short-term 2Y
-    "DE_10Y":  "IRLTLT01DEM156N",   # Germany 10Y Bund
-    # UK Gilts
-    "GB_2Y":   "IRLTST01GBM156N",   # UK short-term 2Y
-    "GB_10Y":  "IRLTLT01GBM156N",   # UK 10Y Gilt
-    # Switzerland
-    "CH_10Y":  "IRLTLT01CHM156N",   # Switzerland 10Y
-    # Japan
-    "JP_10Y":  "IRLTLT01JPM156N",   # Japan 10Y JGB
-    # ECB policy rate
+    # Daily Bund, gilt and JGB yields now come from the Bundesbank, the Bank of England and Japan's
+    # Ministry of Finance (data/fetchers/intl.py). The OECD monthly series that used to sit here ran
+    # four to six weeks behind. Switzerland has no free daily source, so it stays monthly.
+    "CH_10Y":  "IRLTLT01CHM156N",   # Switzerland 10Y (monthly)
     "ECB_RATE": "ECBDFR",           # ECB Deposit Facility Rate (daily)
 }
 
@@ -118,7 +109,7 @@ MACRO_SERIES = {
     "BREAKEVEN_5Y": "T5YIE",      # 5Y breakeven
     "BREAKEVEN_10Y":"T10YIE",     # 10Y breakeven
     "VIX":          "VIXCLS",     # CBOE VIX
-    "MOVE":         "MRACIOTM",   # ICE BofA MOVE Index (rates implied vol)
+    # MOVE comes from Yahoo (data/fetchers/market.py): FRED no longer carries it.
     "ON_RRP":       "RRPONTSYD",  # ON Reverse Repo (overnight, $bn)
 }
 
@@ -131,8 +122,10 @@ SPREAD_DEFINITIONS = {
     "3m10y":           ("10Y", "3M"),
     "2s5s":            ("5Y",  "2Y"),
     "1s10s":           ("10Y", "1Y"),
-    "Swap Spread 10Y": ("SOFR_10Y", "10Y"),
     "Swap Spread 2Y":  ("SOFR_2Y",  "2Y"),
+    "Swap Spread 5Y":  ("SOFR_5Y",  "5Y"),
+    "Swap Spread 10Y": ("SOFR_10Y", "10Y"),
+    "Swap Spread 30Y": ("SOFR_30Y", "30Y"),
     "SOFR-EFFR":       ("SOFR",     "EFFR"),
 }
 

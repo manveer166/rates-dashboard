@@ -6,7 +6,8 @@ desks). One series per tenor; CSV format, no API key required.
 
 Series key: YC.B.U2.EUR.4F.G_N_A.SV_C_YM.SR_<tenor>
 
-Tenors offered: 3M, 6M, 1Y, 2Y, 3Y, 5Y, 7Y, 10Y, 20Y, 30Y
+Tenors offered: 3M, 6M, 1Y, 2Y, 3Y, 5Y, 7Y, 10Y, 20Y, 30Y. Returned with annual compounding (the ECB's
+own figures are continuously compounded), so they sit on the same basis as quoted bond yields and the Book.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from __future__ import annotations
 import io
 import logging
 
+import numpy as np
 import pandas as pd
 
 from data.fetchers.base import BaseFetcher, load_cache, save_cache
@@ -42,14 +44,29 @@ class ECBFetcher(BaseFetcher):
     """Fetch ECB AAA euro-area yield curve from the SDW."""
 
     def fetch(self) -> pd.DataFrame:
-        cache_key = f"ecb_{self.start.strftime('%Y%m%d')}_{self.end.strftime('%Y%m%d')}"
+        cache_key = f"ecb_ac_{self.start:%Y%m%d}_{self.end:%Y%m%d}"   # ac: annual compounding (older caches hold cc rates)
         if self.use_cache:
             cached = load_cache(cache_key)
             if cached is not None and cached.index.max() >= self.end - pd.Timedelta(days=7):
                 return cached
 
         frames: list[pd.Series] = []
-        for col_name, series_key in ECB_SERIES.items():
+        # One request for the whole curve: the last part of the key takes several tenors joined with "+".
+        # The portal is slow some mornings, and ten separate calls used to mean ten separate timeouts.
+        tenors = {v.rsplit(".", 1)[1]: k for k, v in ECB_SERIES.items()}
+        stem = next(iter(ECB_SERIES.values())).rsplit(".", 1)[0]
+        try:
+            r = self.session.get(f"{ECB_BASE}{stem}.{'+'.join(tenors)}?format=csvdata"
+                                 f"&startPeriod={self.start:%Y-%m-%d}&endPeriod={self.end:%Y-%m-%d}", timeout=90)
+            r.raise_for_status()
+            raw = pd.read_csv(io.StringIO(r.text))
+            raw["col"] = raw["KEY"].str.rsplit(".", n=1).str[1].map(tenors)
+            wide = raw.pivot_table(index="TIME_PERIOD", columns="col", values="OBS_VALUE", aggfunc="last")
+            wide.index = pd.to_datetime(wide.index)
+            frames = [pd.to_numeric(wide[c], errors="coerce").rename(c) for c in ECB_SERIES if c in wide.columns]
+        except Exception as e:  # noqa: BLE001
+            logger.warning("ECB curve in one request failed (%s); falling back to one tenor at a time", e)
+        for col_name, series_key in ({} if frames else ECB_SERIES).items():
             url = (
                 f"{ECB_BASE}{series_key}"
                 f"?format=csvdata"
@@ -78,5 +95,8 @@ class ECBFetcher(BaseFetcher):
             return pd.DataFrame()
         out = pd.concat(frames, axis=1).sort_index()
         out = out[~out.index.duplicated(keep="last")]
+        # The ECB publishes these spot rates continuously compounded. Bonds are quoted with annual compounding
+        # in the euro area, and that is how the Book marks its euro ideas, so convert: a 2.92% rate becomes 2.96%.
+        out = (np.exp(out / 100.0) - 1.0) * 100.0
         save_cache(cache_key, out)
         return out

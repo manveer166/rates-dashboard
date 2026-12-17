@@ -467,6 +467,37 @@ st.divider()
 
 
 # ── Known limitations summary ────────────────────────────────────────────
+st.subheader("8b. The desk pages: traded swaps, meeting pricing, the basis and rich/cheap")
+st.markdown(
+    """
+**Traded swap curves.** Every swap a US-regulated dealer trades is reported to a repository and published
+without names the same day. The dashboard reads DTCC's daily file and keeps new, outright, spot-starting
+fixed-float swaps in SOFR, €STR, SONIA and Euribor with no upfront payment. Packages (curves, flies, swap
+spreads) are left out because their legs are reported at off-market rates. For each standard tenor, trades more
+than 25bp from the day's median are dropped, and the close is the median of the trades in the last three hours
+of the local session. A tenor needs three trades to print. A level that sits more than 20bp from the median of
+the five days around it is blanked as a bad day. These are executed levels, not quotes and not an official fixing.
+
+**Meeting pricing.** For the Bank of England and the ECB, the rate priced after a meeting is the rate of the
+OIS that traded from that decision's effective date to the next one: nothing is fitted. Where no such swap
+traded, the BoE path is filled from the Bank's own fitted SONIA curve, assuming the overnight rate steps only
+at MPC dates. The Fed path is from fed funds futures: a contract month with no meeting gives the rate outright,
+and a month with a meeting on day *d* of *N* solves `avg = (d × before + (N − d) × after) / N` for the rate after.
+
+**Futures basis.** Conversion factors follow CME's formula (the price at which the bond yields 6%, with the
+remaining term rounded down to a quarter, or a month for the 2Y and 5Y). For each deliverable bond:
+`gross basis = price − CF × futures`; `carry = coupon income − price × repo × days / 360` to the last delivery
+day; `net basis = gross basis − carry`; implied repo is the return from buying the bond and delivering it. The
+cheapest to deliver has the highest implied repo. The contract's DV01 is that bond's forward DV01 over its
+conversion factor.
+
+**Rich / cheap.** A zero curve (natural cubic spline, knots at the auction maturities) is fitted to the dirty
+prices of every off-the-run note and bond, weighted by DV01 so the errors are in basis points of yield. A bond's
+spread is its yield less the yield the curve gives it. The fit's root-mean-square error is shown on the page:
+spreads inside it are noise.
+"""
+)
+
 st.subheader("9. Known limitations — the honest list")
 st.markdown(
     """
@@ -480,7 +511,10 @@ st.markdown(
 | **Regime** | ✅ K-means + empirical Markov transitions | Full Markov-switching / HMM joint fit |
 | **Mean reversion** | ✅ Empirical OU fit per pair (was 50% heuristic) | Match (already done) |
 | **Cross-currency** | Not modelled | Full xccy basis curves |
-| **Bond futures** | Cash treasuries only | Conversion factors, CTD selection, basis |
+| **Bond futures** | ✅ Conversion factors, cheapest to deliver, net basis and implied repo on the Futures Basis page, at one flat financing rate | Term repo by bond, and the delivery options valued |
+| **Swap curve** | ✅ Traded SOFR, €STR, SONIA and Euribor levels from DTCC's public swap repository | A dealer composite with live quotes at every tenor |
+| **Bond-level relative value** | ✅ Every note and bond against a fitted spline curve on the Rich / Cheap page | Repo specialness and a history of each bond's spread |
+| **Implied vol** | MOVE index only | The swaption surface by expiry and tail |
 
 **Bottom line:** this is **research-grade** analytical infrastructure for
 rates RV. It is **not** an institutional risk system or a registered
