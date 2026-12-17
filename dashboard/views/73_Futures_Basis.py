@@ -33,7 +33,7 @@ init_session_state()
 render_sidebar_controls()
 render_page_header(current="Futures Basis")
 
-st.title("⚖️ Futures Basis")
+st.title("Futures Basis")
 st.caption("Cheapest to deliver, net basis and implied repo for every Treasury futures contract, and the DV01 to hedge with.")
 master = get_master_df()
 

@@ -25,7 +25,7 @@ init_session_state()
 render_sidebar_controls()
 render_page_header(current="Real Rates")
 
-st.title("📉 Real Rates & Breakevens")
+st.title("Real Rates & Breakevens")
 st.markdown(
     "10Y TIPS real yield, 5Y/10Y inflation breakevens, and the implied "
     "inflation premium relative to nominal Treasuries."

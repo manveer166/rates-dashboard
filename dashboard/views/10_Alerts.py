@@ -31,7 +31,7 @@ init_session_state()
 render_sidebar_controls()
 render_page_header(current="Alerts")
 
-st.title("🔔 Email Alerts")
+st.title("Email Alerts")
 st.caption("Get the top trade ideas delivered to your inbox every Monday and Friday.")
 
 ALERTS_CONFIG = Path(__file__).parent.parent.parent / "data" / "alerts_config.json"

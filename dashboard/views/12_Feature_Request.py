@@ -72,7 +72,7 @@ def _send_via_gmail(subject_line: str, body: str) -> tuple[bool, str]:
         return False, f"SMTP error: {exc}"
 
 
-st.title("💡 Feature Request & Feedback")
+st.title("Feature Request & Feedback")
 st.caption(f"Have an idea for the dashboard? It will be emailed straight to {TO_EMAIL}.")
 
 st.divider()

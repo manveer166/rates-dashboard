@@ -46,7 +46,7 @@ from dashboard.components.premium_gate import premium_gate
 if not premium_gate("Regime"):
     st.stop()
 
-st.title("🧭 Rates Regime Detector")
+st.title("Rates Regime Detector")
 st.caption(
     "Daily clustering of curve state + vol into 4 regimes, with the current "
     "regime highlighted and scanner Z-scores recomputed conditional on it."

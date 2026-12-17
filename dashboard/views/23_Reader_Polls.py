@@ -38,7 +38,7 @@ init_session_state()
 render_sidebar_controls()
 render_page_header(current="Reader Polls")
 
-st.title("🗳️ Reader Polls")
+st.title("Reader Polls")
 st.caption("Quick polls for subscribers — one click to vote, results visible to all.")
 st.divider()
 

@@ -30,7 +30,7 @@ init_session_state()
 render_sidebar_controls()
 render_page_header(current="Global Curves")
 
-st.title("🌍 Global Sovereign Curves")
+st.title("Global Sovereign Curves")
 st.markdown(
     "US (Treasury) · EU (ECB AAA euro-area benchmark) · UK (gilts) — "
     "the three liquid DM rates markets on one screen."

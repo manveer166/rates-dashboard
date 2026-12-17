@@ -8,8 +8,8 @@ enableXsrfProtection = false
 base = "dark"
 # Bloomberg-style layered blue palette
 primaryColor            = "#4fc3f7"   # cyan-blue accent for buttons / highlights
-backgroundColor         = "#0a1628"   # deepest navy — main canvas
-secondaryBackgroundColor = "#142847"  # mid navy — sidebar, cards, inputs
+backgroundColor         = "#070d18"   # near-black navy: main canvas (matches --c-bg-0 in dashboard/components/header.py)
+secondaryBackgroundColor = "#0d1829"  # panel navy: sidebar, cards, inputs, table headers (matches --c-bg-1)
 textColor               = "#e8eef9"   # cool off-white
 
 [browser]

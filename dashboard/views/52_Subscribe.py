@@ -41,7 +41,7 @@ st.page_link(
     icon=":material/arrow_back:",
 )
 
-st.title("💎 Subscribe to the Macro Manv Rates Dashboard")
+st.title("Subscribe to the Macro Manv Rates Dashboard")
 st.markdown(
     '<p style="color:#94a8c9;font-size:15px;margin-top:-4px;">'
     "Research-grade rates RV analytics: the Trade Scanner, Trade Builder, "

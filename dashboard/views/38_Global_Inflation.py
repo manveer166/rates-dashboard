@@ -35,7 +35,7 @@ init_session_state()
 render_sidebar_controls()
 render_page_header(current="Global Inflation")
 
-st.title("🔥 Global Inflation Tracker")
+st.title("Global Inflation Tracker")
 st.caption(
     "Cross-country headline CPI, year-on-year, via FRED's OECD mirrors. "
     "Overlaid against US 5Y/10Y breakevens for a realised-vs-priced read."

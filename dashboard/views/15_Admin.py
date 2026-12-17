@@ -37,7 +37,7 @@ if not is_admin():
     st.error("🔒 Admin access required.")
     st.stop()
 
-st.title("🔒 Admin Panel")
+st.title("Admin Panel")
 st.caption("Manage page email access, subscribers, and dashboard settings.")
 st.divider()
 

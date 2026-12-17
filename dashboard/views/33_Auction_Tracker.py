@@ -44,7 +44,7 @@ from dashboard.components.premium_gate import premium_gate
 if not premium_gate("Auctions"):
     st.stop()
 
-st.title("🏛️ Treasury Auction Tracker")
+st.title("Treasury Auction Tracker")
 st.caption(
     "Bid-to-cover, indirect/direct/primary dealer takedown, and weak-auction "
     "flags from TreasuryDirect. Live data, no key needed."

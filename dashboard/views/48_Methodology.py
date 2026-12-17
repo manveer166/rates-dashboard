@@ -33,7 +33,7 @@ init_session_state()
 render_sidebar_controls(public=True)   # skip the password gate
 render_page_header(current="Methodology")
 
-st.title("📐 Methodology")
+st.title("Methodology")
 st.markdown(
     '<p style="color:var(--c-text-2);font-size:15px;margin-top:-4px;'
     'margin-bottom:14px;">'

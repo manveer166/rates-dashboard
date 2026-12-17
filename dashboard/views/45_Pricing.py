@@ -26,7 +26,7 @@ init_session_state()
 render_sidebar_controls()
 render_page_header(current="Pricing")
 
-st.title("💎 Pricing")
+st.title("Pricing")
 st.markdown(
     """
 <p style="color:var(--c-text-2);font-size:15px;margin-top:-4px;margin-bottom:6px;">

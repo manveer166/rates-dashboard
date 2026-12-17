@@ -46,7 +46,7 @@ init_session_state()
 render_sidebar_controls()
 render_page_header(current="Subscription Admin")
 
-st.title("💳 Subscription Admin")
+st.title("Subscription Admin")
 st.caption(
     "Stripe subscribers · Substack comp queue · manual tier overrides. "
     "Admin-only."

@@ -50,7 +50,7 @@ from dashboard.components.premium_gate import premium_gate
 if not premium_gate("PCA Backtest"):
     st.stop()
 
-st.title("🧮 Curve PCA Backtest")
+st.title("Curve PCA Backtest")
 st.caption(
     "How well does mean-reversion on curve principal components actually work? "
     "We decompose the yield curve into level / slope / curvature, then trade "

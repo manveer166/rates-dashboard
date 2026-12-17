@@ -23,7 +23,7 @@ from dashboard.components.premium_gate import premium_gate
 if not premium_gate("Correlation"):
     st.stop()
 
-st.title("🔗 Correlation Matrix")
+st.title("Correlation Matrix")
 st.markdown(
     "Cross-asset correlation heatmap for rates, spreads, and macro variables. "
     "Prefer **changes** over levels to avoid spurious correlations in non-stationary data."

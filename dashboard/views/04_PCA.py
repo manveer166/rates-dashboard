@@ -24,7 +24,7 @@ from dashboard.components.premium_gate import premium_gate
 if not premium_gate("PCA"):
     st.stop()
 
-st.title("🧮 PCA — Yield Curve Decomposition")
+st.title("PCA — Yield Curve Decomposition")
 st.markdown(
     "Principal Component Analysis decomposes yield curve moves into:\n"
     "**PC1 (Level)** → parallel shift · **PC2 (Slope)** → steepening/flattening · **PC3 (Curvature)** → butterfly"

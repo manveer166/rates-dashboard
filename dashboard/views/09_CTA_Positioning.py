@@ -1218,7 +1218,7 @@ cot_df    = _load_cot_data()
 # ══════════════════════════════════════════════════════════════════════════════
 # PAGE HEADER + KPI ROW
 # ══════════════════════════════════════════════════════════════════════════════
-st.title("📊 CTA & Systematic Fund Positioning (Model Estimate)")
+st.title("CTA & Systematic Fund Positioning (Model Estimate)")
 st.markdown(
     '<p style="color:var(--c-text-2);font-size:15px;margin-top:-4px;">'
     "Model-derived estimate from price momentum — not actual fund positioning or CFTC COT data. "

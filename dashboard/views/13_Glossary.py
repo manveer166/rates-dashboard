@@ -16,7 +16,7 @@ from dashboard.components.header import render_page_header
 st.set_page_config(page_title="Glossary", page_icon="📖", layout="wide")
 render_page_header(current="Glossary")
 
-st.title("📖 Glossary & Index")
+st.title("Glossary & Index")
 st.caption("Definitions for every metric, column, and concept used across the dashboard.")
 
 st.divider()

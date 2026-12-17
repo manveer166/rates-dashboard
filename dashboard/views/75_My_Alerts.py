@@ -30,7 +30,7 @@ init_session_state()
 render_sidebar_controls()
 render_page_header(current="My Alerts")
 
-st.title("🔔 My Alerts")
+st.title("My Alerts")
 st.caption("Your own levels on any structure. A firing alert shows at the top of the Desk Monitor and the Home page whenever you open them.")
 master = get_master_df()
 df = S.frame(master, D.swap_curve())

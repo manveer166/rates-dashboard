@@ -33,7 +33,7 @@ init_session_state()
 render_sidebar_controls()
 render_page_header(current="A/B Tests")
 
-st.title("🧪 Email A/B Test Console")
+st.title("Email A/B Test Console")
 st.caption(
     "Configure subject-line / body / CTA tests for the weekly alert and "
     "track which variant wins on opens and click-throughs."

@@ -32,7 +32,7 @@ if not is_admin():
 from dashboard.components.beta_users import list_signups, load_activity_df  # noqa: E402
 from dashboard.components.user_screener import BUCKETS, build_users, is_admin_row, prepare_events  # noqa: E402
 
-st.title("👥 Users")
+st.title("Users")
 st.caption("Everyone who signs in to the dashboard and what they use. Only you can see this page.")
 
 try:

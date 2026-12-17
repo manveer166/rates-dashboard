@@ -31,7 +31,7 @@ init_session_state()
 render_sidebar_controls()
 render_page_header(current="Subscriber Growth")
 
-st.title("📈 Subscriber Growth")
+st.title("Subscriber Growth")
 st.caption("Audience size, gated-page approvals, and alert activity.")
 
 if not is_admin():

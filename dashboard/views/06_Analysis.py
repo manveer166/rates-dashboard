@@ -106,7 +106,7 @@ def rate_df_multi(df, tenors):
 
 
 # ── Page header ────────────────────────────────────────────────────────────
-st.title("🔬 Fixed Income Analysis")
+st.title("Fixed Income Analysis")
 st.caption("Select an analysis section below. Data loads from cache; charts render on demand.")
 
 df = _get_df()

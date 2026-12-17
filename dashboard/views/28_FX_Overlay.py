@@ -32,7 +32,7 @@ init_session_state()
 render_sidebar_controls()
 render_page_header(current="FX Overlay")
 
-st.title("💱 FX Overlay")
+st.title("FX Overlay")
 st.caption(
     "Major USD pairs + the broad trade-weighted dollar, overlaid against US "
     "10Y and 2s10s for a quick rates-FX read."

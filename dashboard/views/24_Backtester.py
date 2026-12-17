@@ -49,7 +49,7 @@ from dashboard.components.premium_gate import premium_gate
 if not premium_gate("Backtester"):
     st.stop()
 
-st.title("🧪 Trade Backtester")
+st.title("Trade Backtester")
 st.caption(
     "Pick any outright, curve, or fly receive/pay trade and see how it would "
     "have performed over the cached history."

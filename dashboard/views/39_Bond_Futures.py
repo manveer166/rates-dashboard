@@ -37,7 +37,7 @@ init_session_state()
 render_sidebar_controls()
 render_page_header(current="Bond Futures")
 
-st.title("📈 CME Bond Futures")
+st.title("CME Bond Futures")
 st.caption(
     "Front-month USTs as continuous contracts via yfinance. Prices are clean "
     "futures levels (no CTD / conversion-factor adjustment) — useful for "

@@ -428,7 +428,7 @@ def main():
     render_sidebar_controls()
     render_page_header(current="Home")
 
-    st.title("🏠 Macro Manv — Rates Dashboard")
+    st.title("Macro Manv — Rates Dashboard")
     st.markdown(
         '<p style="color:var(--c-text-2);font-size:15px;margin-top:-4px;'
         'margin-bottom:6px;">'

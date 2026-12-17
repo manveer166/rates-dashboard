@@ -33,7 +33,7 @@ from dashboard.components.premium_gate import premium_gate
 if not premium_gate("Trade Builder"):
     st.stop()
 
-st.title("🧰 Trade Construction Wizard")
+st.title("Trade Construction Wizard")
 st.caption(
     "Designs a DV01-neutral curve or fly. Pick tenors → set risk budget → "
     "get leg sizes, live spread, z-score, and a copy-pasteable ticket."

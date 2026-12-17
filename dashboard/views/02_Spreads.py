@@ -19,7 +19,7 @@ init_session_state()
 render_sidebar_controls()
 render_page_header(current="Spreads")
 
-st.title("📊 Spread Analysis")
+st.title("Spread Analysis")
 st.markdown("2s10s, 5s30s, swap spreads, and credit spreads with z-score overlays.")
 st.divider()
 

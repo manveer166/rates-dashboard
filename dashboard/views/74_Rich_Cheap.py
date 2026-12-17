@@ -33,7 +33,7 @@ init_session_state()
 render_sidebar_controls()
 render_page_header(current="Rich / Cheap")
 
-st.title("🎯 Rich / Cheap")
+st.title("Rich / Cheap")
 st.caption("Every Treasury note and bond against a fitted curve: which issues are rich, which are cheap, and how the on-the-runs trade.")
 
 

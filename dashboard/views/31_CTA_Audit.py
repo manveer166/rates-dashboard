@@ -32,7 +32,7 @@ init_session_state()
 render_sidebar_controls()
 render_page_header(current="CTA Audit")
 
-st.title("🔗 CTA / UTM Link Audit")
+st.title("CTA / UTM Link Audit")
 st.caption(
     "Every UTM-tagged link the dashboard has emitted in the briefs/ directory, "
     "grouped by campaign. Click data isn't auto-captured (no tracking endpoint), "

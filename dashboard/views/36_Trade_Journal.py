@@ -32,7 +32,7 @@ init_session_state()
 render_sidebar_controls()
 render_page_header(current="Journal")
 
-st.title("📓 Trade Journal")
+st.title("Trade Journal")
 st.caption(
     "Append-only log of trade thinking. Tag entries by trade, theme, or "
     "regime — search later when you're writing a Substack post about how "

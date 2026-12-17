@@ -41,7 +41,7 @@ init_session_state()
 render_sidebar_controls()
 render_page_header(current="Beta Admin")
 
-st.title("🪶 Beta Admin")
+st.title("Beta Admin")
 st.caption(
     "Pending applications · approved users · activity log. "
     "Everything on this page is admin-only."

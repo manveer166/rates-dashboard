@@ -37,7 +37,7 @@ from dashboard.components.premium_gate import premium_gate
 if not premium_gate("Watchlist"):
     st.stop()
 
-st.title("📌 Watchlist")
+st.title("Watchlist")
 st.caption(
     "Pinned trades with live PnL since pin. Drop a trade in below or use "
     "the Pin button on the Scanner."

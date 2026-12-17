@@ -29,7 +29,7 @@ init_session_state()
 render_sidebar_controls()
 render_page_header(current="Trade of the Week")
 
-st.title("🎯 Trade of the Week")
+st.title("Trade of the Week")
 st.markdown(
     '<p style="color:var(--c-text-2);font-size:15px;margin-top:-4px;'
     'margin-bottom:8px;">'

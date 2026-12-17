@@ -35,7 +35,7 @@ init_session_state()
 render_sidebar_controls()
 render_page_header(current="Global Macro")
 
-st.title("🌐 Global Macro Tracker")
+st.title("Global Macro Tracker")
 st.caption(
     "OECD leading indicators across G7 + JOLTS labour data, via FRED's "
     "OECD mirrors. Things our regular curve pipeline doesn't cover directly."

@@ -33,7 +33,7 @@ st.page_link(
     icon=":material/arrow_back:",
 )
 
-st.title("🪶 Apply for the Macro Manv Pro beta")
+st.title("Apply for the Macro Manv Pro beta")
 st.markdown(
     '<p style="color:#94a8c9;font-size:15px;margin-top:-4px;">'
     "Twenty seats. Two weeks. Real engagement expected. If you make the "

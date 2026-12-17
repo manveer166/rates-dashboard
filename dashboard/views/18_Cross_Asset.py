@@ -26,7 +26,7 @@ init_session_state()
 render_sidebar_controls()
 render_page_header(current="Cross-Asset")
 
-st.title("🌐 Cross-Asset 1-Pager")
+st.title("Cross-Asset 1-Pager")
 st.markdown(
     "Credit spreads, equity vol, and rates on a single screen — the regime "
     "context for any rates trade."

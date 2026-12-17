@@ -43,7 +43,7 @@ init_session_state()
 render_sidebar_controls()
 render_page_header(current="Substack Trade Tracker")
 
-st.title("📜 Substack Trade Tracker")
+st.title("Substack Trade Tracker")
 st.markdown(
     '<p style="color:var(--c-text-2);font-size:15px;margin-top:-4px;'
     'margin-bottom:6px;">'

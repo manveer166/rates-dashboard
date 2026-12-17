@@ -20,7 +20,7 @@ init_session_state()
 render_sidebar_controls()
 render_page_header(current="Yield Curve")
 
-st.title("📉 Yield Curve Analysis")
+st.title("Yield Curve Analysis")
 st.markdown("US Treasury yield curve snapshot, historical evolution, and Nelson-Siegel model fit.")
 url_state.share_button()
 st.divider()
@@ -65,10 +65,15 @@ row        = df.loc[selected_date, avail]
 fit_result = fit_curve(row)
 
 # ── Snapshot chart ─────────────────────────────────────────────────────────
+# Every trace is plotted against maturity in years, on a log axis labelled with the tenors. The fitted curve is
+# numeric, so plotting the actual points against tenor names put the two on different axes and squashed the curve.
+from config import TENOR_LABELS as _TL, TENOR_YEARS as _TY
+_years = dict(zip(_TL, _TY))
+avail_x = [_years[t] for t in avail]
 fig = go.Figure()
 
 fig.add_trace(go.Scatter(
-    x=avail, y=row.values,
+    x=avail_x, y=row.values,
     mode="lines+markers",
     name=f"Actual ({selected_date})",
     line=dict(color="#00D4FF", width=2.5),
@@ -86,7 +91,7 @@ if fit_result["success"]:
 if compare_date != "None":
     row_cmp = df.loc[compare_date, avail]
     fig.add_trace(go.Scatter(
-        x=avail, y=row_cmp.values,
+        x=avail_x, y=row_cmp.values,
         mode="lines+markers",
         name=f"Compare ({compare_date})",
         line=dict(color="#FF6B6B", width=2),
@@ -96,7 +101,7 @@ if compare_date != "None":
 fig.update_layout(
     template=PLOTLY_THEME,
     hovermode="x unified",
-    xaxis_title="Tenor",
+    xaxis=dict(title="Tenor", type="log", tickvals=avail_x, ticktext=list(avail)),
     yaxis_title="Yield (%)",
     height=420,
     margin=dict(l=20, r=20, t=10, b=20),

@@ -132,7 +132,28 @@ SPREAD_DEFINITIONS = {
 # ---------------------------------------------------------------------------
 # Plotly theme
 # ---------------------------------------------------------------------------
-PLOTLY_THEME = "plotly_dark"
+# Charts: one house template, registered here so every page that passes PLOTLY_THEME gets it. Transparent so the
+# chart sits on the page, hairline grid, small type, and a fixed series order (cyan, amber, violet, green, red).
+try:
+    import plotly.graph_objects as _go
+    import plotly.io as _pio
+
+    _desk = _go.layout.Template(_pio.templates["plotly_dark"])
+    _desk.layout.update(
+        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(family="Inter, -apple-system, sans-serif", size=11, color="#94a8c9"),
+        title=dict(font=dict(size=13, color="#e8eef9"), x=0, xanchor="left"),
+        colorway=["#4fc3f7", "#fbbf24", "#a78bfa", "#4ade80", "#f87171", "#fb923c", "#94a8c9"],
+        xaxis=dict(gridcolor="rgba(148,168,201,0.10)", linecolor="#1a2a45", zerolinecolor="rgba(148,168,201,0.25)", tickfont=dict(size=10)),
+        yaxis=dict(gridcolor="rgba(148,168,201,0.10)", linecolor="#1a2a45", zerolinecolor="rgba(148,168,201,0.25)", tickfont=dict(size=10)),
+        legend=dict(font=dict(size=10.5), bgcolor="rgba(0,0,0,0)"),
+        hoverlabel=dict(bgcolor="#0d1829", bordercolor="#1d3152", font=dict(family="JetBrains Mono, Menlo, monospace", size=11, color="#e8eef9")),
+        margin=dict(l=8, r=8, t=36, b=8),
+    )
+    _pio.templates["mm_desk"] = _desk
+    PLOTLY_THEME = "mm_desk"
+except Exception:  # plotly missing or changed: fall back to the stock dark theme
+    PLOTLY_THEME = "plotly_dark"
 PRIMARY_COLOR   = "#00D4FF"
 SECONDARY_COLOR = "#FF6B6B"
 ACCENT_COLOR    = "#FFD93D"

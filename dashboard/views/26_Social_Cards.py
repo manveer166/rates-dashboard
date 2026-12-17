@@ -24,7 +24,7 @@ init_session_state()
 render_sidebar_controls()
 render_page_header(current="Social Cards")
 
-st.title("🖼️ Social Card Generator")
+st.title("Social Card Generator")
 st.caption(
     "One-click branded image for Instagram, X, or Substack notes — "
     "today's top scanner trade rendered against the dashboard's palette."

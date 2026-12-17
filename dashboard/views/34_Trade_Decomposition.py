@@ -37,7 +37,7 @@ from dashboard.components.premium_gate import premium_gate
 if not premium_gate("Trade Decomposition"):
     st.stop()
 
-st.title("🧩 Trade Decomposition")
+st.title("Trade Decomposition")
 st.caption(
     "Breaks expected return into carry, rolldown, and mean-reversion. "
     "Same forward-carry math the scanner uses, plus a Z-score reversion "

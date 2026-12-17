@@ -36,7 +36,7 @@ init_session_state()
 render_sidebar_controls()
 render_page_header(current="What Changed")
 
-st.title("🆕 What Changed Today")
+st.title("What Changed Today")
 st.caption(
     "Auto-flagged shifts vs yesterday and vs last week. Designed for the "
     "first 90 seconds of your day — or for spotting Substack angles."

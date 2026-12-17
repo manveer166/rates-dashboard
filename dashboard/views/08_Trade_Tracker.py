@@ -28,7 +28,7 @@ init_session_state()
 render_sidebar_controls()
 render_page_header(current="Trade Tracker")
 
-st.title("📋 Trade Tracker")
+st.title("Trade Tracker")
 st.caption("Log trade ideas, track P&L, and build your track record.")
 
 TRADES_FILE = Path(__file__).parent.parent.parent / "data" / "trade_log.csv"

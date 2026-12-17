@@ -31,7 +31,7 @@ init_session_state()
 render_sidebar_controls()
 render_page_header(current="Meeting Pricing")
 
-st.title("🏛️ Meeting Pricing")
+st.title("Meeting Pricing")
 st.caption("The overnight rate the market prices after each central bank decision, and how much of a 25bp move "
            "that is. Bank of England and ECB from meeting-dated swaps that traded; Fed from fed funds futures.")
 
@@ -57,8 +57,8 @@ def _chart(now: pd.DataFrame, week: pd.DataFrame, start: float, title: str) -> g
         x = [pd.Timestamp(today)] + list(df["Meeting"])
         y = [start] + list(df["Rate after"])
         fig.add_trace(go.Scatter(x=x, y=y, mode="lines+markers", name=name, line=dict(color=color, dash=dash, shape="hv", width=2.5)))
-    fig.update_layout(template=PLOTLY_THEME, title=title, height=380, margin=dict(l=10, r=10, t=50, b=10),
-                      yaxis_title="%", legend=dict(orientation="h", y=1.12, x=0))
+    fig.update_layout(template=PLOTLY_THEME, title=title, height=340, margin=dict(l=8, r=8, t=40, b=8),
+                      yaxis_title=None, yaxis_ticksuffix="%", legend=dict(orientation="h", y=1.14, x=1, xanchor="right"))
     return fig
 
 
@@ -69,10 +69,11 @@ def _show(bank: str, now: pd.DataFrame, week: pd.DataFrame, start: float, start_
     st.markdown(f"**{M.headline(now, name)}**")
     a = now.iloc[0]
     c = st.columns(4)
-    c[0].metric("Next decision", f"{a['Meeting']:%a %d %b}", f"{(a['Meeting'].date() - today).days} days")
-    c[1].metric("Priced for it", f"{a['Move (bp)']:+.0f}bp", f"{a['Share of 25bp']:.0f}% of 25bp", delta_color="off")
+    days = (a["Meeting"].date() - today).days
+    c[0].metric("Next decision", f"{a['Meeting']:%a %d %b}", "today" if days == 0 else f"in {days} days", delta_color="off", delta_arrow="off")
+    c[1].metric("Priced for it", f"{a['Move (bp)']:+.0f}bp", f"{a['Share of 25bp']:.0f}% of 25bp", delta_color="off", delta_arrow="off")
     peak = now.loc[now["Rate after"].idxmax()]
-    c[2].metric("Peak priced", f"{peak['Rate after']:.2f}%", f"{peak['Meeting']:%b %Y}", delta_color="off")
+    c[2].metric("Peak priced", f"{peak['Rate after']:.2f}%", f"{peak['Meeting']:%b %Y}", delta_color="off", delta_arrow="off")
     if week is not None and not week.empty:
         j = now.merge(week[["Meeting", "Rate after"]], on="Meeting", suffixes=("", " wk"))
         if not j.empty:
@@ -84,7 +85,7 @@ def _show(bank: str, now: pd.DataFrame, week: pd.DataFrame, start: float, start_
         out = out.merge(week[["Meeting", "Rate after"]].rename(columns={"Rate after": "A week ago"}), on="Meeting", how="left")
         out["1w change (bp)"] = ((out["Rate after"] - out["A week ago"]) * 100).round(1)
     out["Meeting"] = out["Meeting"].dt.strftime("%a %d %b %Y")
-    st.dataframe(out, hide_index=True, width="stretch")
+    st.dataframe(out, hide_index=True, width="stretch", row_height=28)
     when = f"{start_when:%d %b}" if start_when is not None else "n/a"
     st.caption(f"Start: {name} at {start:.3f}% ({when}). {policy_note} {method}")
 

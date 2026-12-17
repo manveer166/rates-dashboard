@@ -32,7 +32,7 @@ init_session_state()
 render_sidebar_controls()
 render_page_header(current="Rates Calendar")
 
-st.title("📅 Rates Calendar")
+st.title("Rates Calendar")
 st.caption(
     "Upcoming FOMC, top-tier macro releases, and Treasury auctions. "
     "Sorted by date with countdown days and impact tier — handy for "

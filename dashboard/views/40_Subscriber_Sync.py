@@ -37,7 +37,7 @@ init_session_state()
 render_sidebar_controls()
 render_page_header(current="Subscriber Sync")
 
-st.title("🔄 Substack subscriber sync")
+st.title("Substack subscriber sync")
 st.caption(
     "Auto-merge a Substack subscriber export into your premium email allowlist. "
     "Stops you maintaining `data/page_email_access.json` by hand."

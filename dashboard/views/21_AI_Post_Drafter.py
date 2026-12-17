@@ -46,7 +46,7 @@ init_session_state()
 render_sidebar_controls()
 render_page_header(current="AI Post Drafter")
 
-st.title("✍️ Post Drafter")
+st.title("Post Drafter")
 st.caption(
     "First-draft Substack post from today's scanner + curve. Works with no "
     "API key (template mode); upgrades to LLM-generated prose if you wire one in."

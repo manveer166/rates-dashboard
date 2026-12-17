@@ -31,7 +31,7 @@ init_session_state()
 render_sidebar_controls()
 render_page_header(current="Vol Scorecard")
 
-st.title("🌊 Rates Vol Scorecard")
+st.title("Rates Vol Scorecard")
 st.caption(
     "Realised yield volatility (annualised bps) across the curve, with "
     "1Y percentile so you know whether you're pricing a calm or noisy regime."

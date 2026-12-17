@@ -32,7 +32,7 @@ init_session_state()
 render_sidebar_controls()
 render_page_header(current="Swaps")
 
-st.title("🔁 Swaps and Swap Spreads")
+st.title("Swaps and Swap Spreads")
 st.caption("Traded SOFR, SONIA, €STR and Euribor swap curves, set against Treasuries, gilts and Bunds.")
 master = get_master_df()
 swaps = D.swap_curve()

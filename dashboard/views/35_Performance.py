@@ -34,7 +34,7 @@ init_session_state()
 render_sidebar_controls()
 render_page_header(current="Performance")
 
-st.title("🏆 Performance — Trade of the Week")
+st.title("Performance — Trade of the Week")
 st.caption(
     "Live and closed-out track record. Every pick from the Trade-of-the-Week "
     "page, marked-to-market against the same yield series the scanner uses."

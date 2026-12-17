@@ -25,7 +25,7 @@ init_session_state()
 render_sidebar_controls()
 render_page_header(current="Sources")
 
-st.title("📡 Data Sources")
+st.title("Data Sources")
 st.caption("All data series used across the dashboard, with FRED codes, source URLs, and current availability.")
 
 st.subheader("Which feeds are arriving")

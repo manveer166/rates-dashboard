@@ -29,13 +29,15 @@ def inject_global_css() -> None:
         """
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
     :root {
-        --c-bg-0:   #0a1628;
-        --c-bg-1:   #122340;
-        --c-bg-2:   #1a3056;
-        --c-bg-3:   #233e6e;
+        --c-bg-0:   #070d18;
+        --c-bg-1:   #0d1829;
+        --c-bg-2:   #14233b;
+        --c-bg-3:   #1d3152;
+        --c-line:   #1a2a45;
+        --mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
         --c-accent: #4fc3f7;
         --c-accent-soft: rgba(79, 195, 247, 0.14);
         --c-text-1: #e8eef9;
@@ -47,9 +49,9 @@ def inject_global_css() -> None:
         --shadow-1: 0 1px 2px rgba(0,0,0,0.10);
         --shadow-2: 0 4px 14px rgba(0,0,0,0.18);
         --shadow-3: 0 12px 32px rgba(0,0,0,0.28);
-        --r-sm: 4px;
-        --r-md: 6px;
-        --r-lg: 10px;
+        --r-sm: 2px;
+        --r-md: 3px;
+        --r-lg: 4px;
     }
     html, body, [class*="css"], .stApp, .stMarkdown, .stTextInput, .stSelectbox,
     .stButton, button, input, textarea, select {
@@ -242,7 +244,56 @@ def inject_global_css() -> None:
         from { opacity: 0; transform: translateY(4px); }
         to   { opacity: 1; transform: translateY(0); }
     }
-    [data-testid="stMetric"], [data-testid="stDataFrame"] { animation: mm-fade-in 0.35s ease-out; }
+    [data-testid="stMetric"], [data-testid="stDataFrame"] { animation: none; }
+
+    /* ── Desk standard (Dec 2026): dense, flat and numeric. A working screen, not a landing page:
+       small type, tabular figures in a monospace face, hairline borders instead of shadows, square corners,
+       and the page starting at the top of the window. Everything above still applies; this block tightens it. */
+    [data-testid="stMainBlockContainer"] { padding: 1.5rem 1.4rem 1.6rem !important; max-width: 100% !important; }
+    [data-testid="stHeader"] { background: rgba(7, 13, 24, 0.85); height: 2.4rem; }
+    [data-testid="stVerticalBlock"] { gap: 0.6rem; }
+    [data-testid="stHorizontalBlock"] { gap: 0.6rem; }
+    h1 { font-size: 20px !important; font-weight: 600 !important; letter-spacing: 0 !important; line-height: 1.35 !important; padding: 0 0 4px !important; margin: 0 !important; }
+    h2 { font-size: 15px !important; font-weight: 600 !important; letter-spacing: 0 !important; padding: 6px 0 2px !important; }
+    h3, .stSubheader {
+        font-size: 11px !important; font-weight: 600 !important; text-transform: uppercase; letter-spacing: 0.1em !important;
+        color: var(--c-text-2) !important; padding: 10px 0 4px !important; border-bottom: 1px solid var(--c-line); margin-bottom: 4px !important;
+    }
+    p, .stMarkdown { font-size: 13.5px; line-height: 1.5; }
+    .stCaption, [data-testid="stCaptionContainer"] { font-size: 11.5px !important; line-height: 1.45 !important; }
+    [data-testid="stMetric"] {
+        background: var(--c-bg-1); border: 1px solid var(--c-line); border-radius: var(--r-md);
+        padding: 7px 10px 8px; box-shadow: none; transition: none;
+    }
+    [data-testid="stMetric"]:hover { background: var(--c-bg-1); box-shadow: none; border-color: var(--c-bg-3); }
+    [data-testid="stMetric"] [data-testid="stMetricValue"] {
+        font-family: var(--mono) !important; font-variant-numeric: tabular-nums; font-size: 18px !important; font-weight: 500 !important;
+        letter-spacing: 0 !important; line-height: 1.25 !important;
+    }
+    [data-testid="stMetric"] [data-testid="stMetricLabel"] { font-size: 10px !important; letter-spacing: 0.08em; min-height: 0 !important; }
+    [data-testid="stMetric"] [data-testid="stMetricLabel"] p { font-size: 10px !important; }
+    [data-testid="stMetric"] [data-testid="stMetricDelta"] { font-family: var(--mono) !important; font-size: 11px !important; font-variant-numeric: tabular-nums; }
+    [data-testid="stSidebar"] { background: var(--c-bg-1); border-right: 1px solid var(--c-line); box-shadow: none; }
+    [data-testid="stSidebarNavLink"] { padding: 1px 8px !important; margin: 0 !important; min-height: 0 !important; line-height: 1.5 !important; border-radius: var(--r-sm) !important; }
+    [data-testid="stSidebarNavLink"] span { font-size: 12.5px !important; line-height: 1.6 !important; }
+    [data-testid="stSidebarNavItems"] { gap: 0 !important; }
+    [data-testid="stSidebarNavItems"] li { margin: 0 !important; }
+    [data-testid="stSidebarNavItems"] header, [data-testid="stNavSectionHeader"] { font-size: 10px !important; letter-spacing: 0.12em; padding-top: 10px !important; }
+    [data-testid="stSidebarNavLink"][aria-current="page"] { background: var(--c-bg-3) !important; box-shadow: inset 2px 0 0 var(--c-accent); }
+    .stTabs [data-baseweb="tab-list"] { background: transparent; border-bottom: 1px solid var(--c-line); border-radius: 0; padding: 0; gap: 0; }
+    .stTabs [data-baseweb="tab"] { padding: 5px 12px; font-size: 12.5px; border-radius: 0; height: auto; }
+    .stTabs [aria-selected="true"] { background: transparent !important; box-shadow: inset 0 -2px 0 var(--c-accent); }
+    .stDataFrame, [data-testid="stDataFrame"] { border: 1px solid var(--c-line); border-radius: var(--r-md); }
+    div[data-baseweb="select"] > div, .stTextInput > div > div > input, .stNumberInput > div > div > input,
+    .stTextArea textarea, .stDateInput > div > div > input { border: 1px solid var(--c-line) !important; font-size: 13px !important; min-height: 0 !important; }
+    .stTextInput > div > div > input, .stNumberInput > div > div > input { font-family: var(--mono) !important; padding: 6px 9px !important; }
+    .stButton > button, .stDownloadButton > button, .stFormSubmitButton > button { padding: 5px 12px; font-size: 12.5px; min-height: 0; border-color: var(--c-line); }
+    .stButton > button[kind="primary"], .stFormSubmitButton > button[kind="primary"] { box-shadow: none; }
+    [data-testid="stAlert"] { border-radius: var(--r-md); border: 1px solid var(--c-line); padding: 8px 12px; font-size: 13px; }
+    [data-testid="stExpander"] details { border: 1px solid var(--c-line) !important; border-radius: var(--r-md) !important; background: transparent; }
+    [data-testid="stExpander"] summary { padding: 6px 10px !important; font-size: 12.5px; }
+    hr, [data-testid="stDivider"] { border-color: var(--c-line) !important; opacity: 1; margin: 6px 0 !important; }
+    code, kbd { font-family: var(--mono) !important; font-size: 11.5px !important; background: var(--c-bg-2) !important; color: var(--c-text-2) !important; border-radius: 2px; padding: 1px 5px; }
 </style>
         """,
         unsafe_allow_html=True,

@@ -698,7 +698,7 @@ if _full_access():
     if model_id in _RENDERERS:
         _RENDERERS[model_id]()
     else:
-        st.title("📊 Substack Models")
+        st.title("Substack Models")
         st.caption("Interactive models published alongside Macro Manv Substack articles.")
         st.divider()
         for mid, cfg in _MODELS.items():

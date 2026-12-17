@@ -25,7 +25,7 @@ init_session_state()
 render_sidebar_controls()
 render_page_header(current="Pipeline")
 
-st.title("🗓️ Pipeline")
+st.title("Pipeline")
 st.caption("What goes out over the next six weeks, built from the central bank calendar, the open book and what the agents have written.")
 if not is_admin():
     st.warning("Admin only.")
