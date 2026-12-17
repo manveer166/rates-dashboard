@@ -67,6 +67,7 @@ SECTIONS: list[tuple[str, list[NavPage]]] = [
         NavPage("views/73_Futures_Basis.py",   "Futures Basis",   ":material/balance:"),
         NavPage("views/74_Rich_Cheap.py",      "Rich / Cheap",    ":material/target:"),
         NavPage("views/75_My_Alerts.py",       "My Alerts",       ":material/notifications_active:"),
+        NavPage("views/77_Economics.py",       "Economics",       ":material/newspaper:",            ADMIN),
     ]),
     ("Markets", [
         NavPage("views/41_Morning.py",            "Morning Briefing", ":material/wb_twilight:"),
