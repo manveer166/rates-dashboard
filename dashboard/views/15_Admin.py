@@ -520,7 +520,7 @@ with tabs[5]:
 ```toml
 # Auth
 ADMIN_PASSWORD    = "your-admin-pw"
-VIEWER_PASSWORDS  = "rates:Viewer,nomh:NomH"
+VIEWER_PASSWORDS  = "a-long-random-password:Ann,another-long-one:Bob"
 PAGE_PASSWORDS    = "vol:07_Vol_Surface"  # optional password-based page lock
 
 # Email

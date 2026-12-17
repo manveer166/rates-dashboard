@@ -163,26 +163,33 @@ def assign_slot_to_tester(
 
     _save_credentials_csv(df)
 
-    # ALSO mirror the assignment into beta_signups.json so the Cloud-side
-    # login-notification email can show the real tester behind each slot.
-    # beta_signups.json is committed to git; the CSV is gitignored.
-    try:
-        from dashboard.components.beta_users import (
-            _load_signups, _save_signups,
-        )
-        slot_login = df.at[idx, "login_email"]
-        rows = _load_signups()
-        for r in rows:
-            if r.get("email") == slot_login:
-                r["name"]         = real_name
-                r["organisation"] = organisation
-                r["real_email"]   = real_email
-                break
-        _save_signups(rows)
-    except Exception:
-        pass
+    # The tester's name, organisation and email stay in the CSV (gitignored)
+    # and nowhere else. beta_signups.json is committed to a PUBLIC repo, so
+    # nothing that identifies a person is written to it: a seat there is its
+    # beta login, its status and its password hash. holder_of() below reads
+    # who holds a seat from the CSV, on a machine that has it.
 
     return df.loc[idx].to_dict()
+
+
+def holder_of(login_email: str) -> dict:
+    """Who holds a seat: {"name", "email", "organisation"} from the private CSV.
+    {} when the seat is free, or on a machine without the CSV (the public site)."""
+    try:
+        login = (login_email or "").strip().lower()
+        df = load_credentials_csv()
+        if not login or df.empty or "login_email" not in df.columns:
+            return {}
+        hit = df[df["login_email"].astype(str).str.strip().str.lower() == login]
+        if hit.empty:
+            return {}
+        r = hit.iloc[0]
+        got = {"name": str(r.get("assigned_to_real_name", "") or "").strip(),
+               "email": str(r.get("assigned_to_real_email", "") or "").strip(),
+               "organisation": str(r.get("organisation", "") or "").strip()}
+        return {k: ("" if v.lower() == "nan" else v) for k, v in got.items()} if got["email"] or got["name"] else {}
+    except Exception:
+        return {}
 
 
 def mark_credentials_sent(slot: str) -> bool:

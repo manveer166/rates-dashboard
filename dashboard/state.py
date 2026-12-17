@@ -232,9 +232,16 @@ def _send_beta_login_email(user: dict, role: str, ip: str) -> None:
     notify_to  = _secret("BETA_NOTIFY_TO", gmail_user) or gmail_user
 
     email      = (user.get("email") or "").lower()
-    real_name  = user.get("name") or "(not set)"
-    real_email = user.get("real_email") or "(not assigned yet)"
-    org        = user.get("organisation") or "(not set)"
+    # Who holds the seat is kept off the public site (data/beta_signups.json is
+    # in a public repo). It is read from the private list where that exists.
+    try:
+        from dashboard.components.beta_credentials import holder_of as _holder_of
+        _held = _holder_of(email)
+    except Exception:
+        _held = {}
+    real_name  = user.get("name") or _held.get("name") or "(not set)"
+    real_email = _held.get("email") or "(kept off the public site: see Dashboard logins in the desk app)"
+    org        = user.get("organisation") or _held.get("organisation") or "(not set)"
     # last_login_at on `user` is the PREVIOUS login (authenticate()
     # mutated the JSON store after reading the record, so the in-memory
     # record returned still holds the old value).
@@ -396,9 +403,14 @@ def _send_logout_email(
             from dashboard.components.beta_users import get_signup_by_email
             r = get_signup_by_email(user_email)
             if r:
-                real_email = r.get("real_email")   or real_email
                 real_name  = r.get("name")         or real_name
                 org        = r.get("organisation") or org
+            # who holds the seat: the private list on this machine, never the public file
+            from dashboard.components.beta_credentials import holder_of as _holder_of
+            _held = _holder_of(user_email)
+            real_email = _held.get("email")        or "(kept off the public site: see Dashboard logins in the desk app)"
+            real_name  = _held.get("name")         or real_name
+            org        = _held.get("organisation") or org
         except Exception:
             pass
 
@@ -481,20 +493,27 @@ ADMIN_PASSWORD  = str(_secret("ADMIN_PASSWORD", "")).strip()
 ADMIN_BACKUP_CODE = _secret("ADMIN_BACKUP_CODE", "").strip()
 
 # Named viewer passwords — each password maps to a user label so login
-# notifications can tell you WHO logged in. Add more in secrets.toml as a
-# comma-separated "password:name" list, e.g. "rates:Viewer,nomh:NomH,nomm:NomM"
-_VIEWER_RAW = _secret("VIEWER_PASSWORDS", "rates:Viewer,nomh:NomH,nomm:NomM")
+# notifications can tell you WHO logged in. Set them in the secrets as a
+# comma-separated "password:name" list, for example
+#     VIEWER_PASSWORDS = "a-long-random-password:Ann,another-long-one:Bob"
+# No default and no real example here: this repo is public, so a password
+# written in this file is one anyone can read. With none set, no viewer
+# password works.
+_VIEWER_RAW = str(_secret("VIEWER_PASSWORDS", "") or "")
 VIEWER_PASSWORDS = {}  # {password: display_name}
 for entry in _VIEWER_RAW.split(","):
     entry = entry.strip()
+    if not entry:
+        continue  # an empty entry must never become an empty password
     if ":" in entry:
         pw, name = entry.split(":", 1)
-        VIEWER_PASSWORDS[pw.strip()] = name.strip()
+        if pw.strip():
+            VIEWER_PASSWORDS[pw.strip()] = name.strip()
     else:
         VIEWER_PASSWORDS[entry] = entry  # use password as name fallback
 
-# Backwards-compat aliases
-VIEWER_PASSWORD = list(VIEWER_PASSWORDS.keys())[0] if VIEWER_PASSWORDS else "rates"
+# Backwards-compat aliases ("" when no viewer password is set; never a built-in one)
+VIEWER_PASSWORD = list(VIEWER_PASSWORDS.keys())[0] if VIEWER_PASSWORDS else ""
 SITE_PASSWORD = VIEWER_PASSWORD
 
 # Page-specific passwords — each maps to exactly one page slug (the filename stem).
@@ -505,7 +524,8 @@ for _pentry in _PAGE_PWS_RAW.split(","):
     _pentry = _pentry.strip()
     if ":" in _pentry:
         _ppw, _pslug = _pentry.split(":", 1)
-        PAGE_PASSWORDS_MAP[_ppw.strip()] = _pslug.strip()
+        if _ppw.strip() and _pslug.strip():
+            PAGE_PASSWORDS_MAP[_ppw.strip()] = _pslug.strip()
 
 # ── Persistent auth via query params ─────────────────────────────────────
 # Streamlit session state is keyed by the websocket connection. If the user
@@ -514,7 +534,16 @@ for _pentry in _PAGE_PWS_RAW.split(","):
 # created. To survive that, we mirror the auth state into ?auth=<token>
 # query param. The token is an HMAC of the role using a server-side secret,
 # so it cannot be forged without knowing the secret.
-_AUTH_SECRET = _secret("AUTH_SECRET", "change-me-in-production")
+#
+# No usable default: this repo is public, so a secret written here would let
+# anyone forge a sign-in link, admin included. With no AUTH_SECRET in the
+# secrets a random one is made each time the app starts: a signed-in session
+# survives a page reload but not a restart, and emailed sign-in links stop
+# working at the next restart. Set AUTH_SECRET to keep them.
+_AUTH_SECRET = str(_secret("AUTH_SECRET", "") or "").strip()
+if not _AUTH_SECRET or _AUTH_SECRET == "change-me-in-production":
+    import os as _os
+    _AUTH_SECRET = _os.urandom(32).hex()
 
 
 def _auth_token(role: str) -> str:
@@ -888,7 +917,7 @@ def _sign_in_full(username: str, pw: str) -> None:
         _log_login(username.strip(), _role, ip)
         st.query_params["auth"] = _auth_token("admin")
         _redirect_to_home()
-    elif pw in VIEWER_PASSWORDS:
+    elif pw and pw in VIEWER_PASSWORDS:
         ip = _get_client_ip()
         _send_login_email(username.strip(), pw, "viewer", ip)
         _clear_user_session_state()
@@ -898,7 +927,7 @@ def _sign_in_full(username: str, pw: str) -> None:
         _log_login(username.strip(), "viewer", ip)
         st.query_params["auth"] = _auth_token("viewer")
         _redirect_to_home()
-    elif pw in PAGE_PASSWORDS_MAP:
+    elif pw and pw in PAGE_PASSWORDS_MAP:
         _slug = PAGE_PASSWORDS_MAP[pw]
         ip = _get_client_ip()
         _send_login_email(username.strip(), pw, f"page:{_slug}", ip)

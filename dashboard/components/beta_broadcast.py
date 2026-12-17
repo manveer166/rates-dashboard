@@ -74,11 +74,21 @@ def _format_ts(ts) -> str:
 def _build_context(tester: dict, usage: Optional[dict] = None) -> dict:
     """Merge a beta_signups record + their usage stats into one flat dict."""
     usage = usage or {}
+    # A tester's name and firm are not in beta_signups.json (it is in a public
+    # repo). They come from the private CSV where this machine has it.
+    held = {}
+    if not tester.get("name"):
+        try:
+            from dashboard.components.beta_credentials import holder_of
+            held = holder_of(tester.get("email", ""))
+        except Exception:
+            held = {}
+    name = tester.get("name", "") or held.get("name", "") or ""
     return {
-        "name":         tester.get("name", "") or "",
-        "first_name":   _first_name(tester.get("name", "")),
+        "name":         name,
+        "first_name":   _first_name(name) or "there",
         "email":        tester.get("email", "") or "",
-        "organisation": tester.get("organisation", "") or tester.get("org", "") or "",
+        "organisation": tester.get("organisation", "") or tester.get("org", "") or held.get("organisation", "") or "",
         "role":         tester.get("role", "") or "",
         "linkedin":     tester.get("linkedin", "") or "",
         "n_views":      str(usage.get("total_views", 0) or 0),

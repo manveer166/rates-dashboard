@@ -27,7 +27,8 @@ import streamlit as st
 FREE_PAGES = {"Home", "Yield_Curve", "Glossary", "Feature_Request"}
 PREMIUM_PAGES = None  # None = all pages
 
-ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "macromanv2024")
+# No default: this repo is public, so a fallback here would be a password anyone can read.
+ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
 
 
 # ── Subscriber backend ────────────────────────────────────────────────────
