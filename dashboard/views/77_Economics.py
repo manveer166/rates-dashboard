@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import html
+import json
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -106,8 +107,25 @@ def keep(it: dict) -> bool:
     return True
 
 
+try:  # pins (agent/pins.py) sit on the Mac with the desk app: a pinned piece shows on the app's Overview, under Pinned.
+    from agent import pins as _pins  # the copy online has no agent package, so no pin box there
+    pinned = {p["key"] for p in _pins.load()}
+except Exception:
+    _pins, pinned = None, set()
+
+
+def _set_pin(it: dict, key: str) -> None:
+    pk = "article:" + it["link"]
+    if st.session_state.get(key):
+        _pins.add(json.dumps({"key": pk, "kind": "article", "title": it["title"],
+                              "sub": "The Economist · " + ec.section_name(it.get("section", "")), "open": {"url": it["link"]}}))
+    else:
+        _pins.remove(pk)
+
+
 view = [i for i in items if keep(i)][: int(limit)]
-st.caption(f"{len(view)} shown, newest first.")
+st.caption(f"{len(view)} shown, newest first." + (" The first box stars a piece; the second pins it to the Overview "
+                                                   "in the Macro Manv app." if _pins else ""))
 if not view:
     st.info("Nothing matches those filters.")
     st.stop()
@@ -143,14 +161,18 @@ with tab_list:
             st.markdown(f'<div class="mm-ec-day">{label}</div>', unsafe_allow_html=True)
         mark = marks.get(it["link"], {})
         k = "ec_star_" + _key(it["link"])
-        c = st.columns([0.05, 0.95], vertical_alignment="top")
+        c = st.columns([0.05, 0.05, 0.9] if _pins else [0.05, 0.95], vertical_alignment="top")
         c[0].checkbox("Star", value=bool(mark.get("starred")), key=k, label_visibility="collapsed",
                       on_change=_set_star, args=(it["link"], k), help="Star it to keep it on the Starred list")
+        if _pins:
+            kp = "ec_pin_" + _key(it["link"])
+            c[1].checkbox("Pin", value=("article:" + it["link"]) in pinned, key=kp, label_visibility="collapsed",
+                          on_change=_set_pin, args=(it, kp), help="Pin it to the Overview in the Macro Manv app")
         chips = "".join(f'<span class="mm-ec-chip{" rates" if t in ec.RATES_TOPICS else ""}">{html.escape(t)}</span>'
                         for t in it.get("topics", []))
         note = f'<div class="mm-ec-note">{html.escape(mark["note"])}</div>' if mark.get("note") else ""
         teaser = f'<div class="mm-ec-teaser">{html.escape(it["teaser"])}</div>' if it.get("teaser") else ""
-        c[1].markdown(
+        c[-1].markdown(
             f'<div class="mm-ec-meta">{html.escape(ec.section_name(it.get("section", "")))}</div>'
             f'<div class="mm-ec-title"><a href="{html.escape(it["link"])}" target="_blank">{html.escape(it["title"])}</a></div>'
             f'{teaser}<div>{chips}</div>{note}',
