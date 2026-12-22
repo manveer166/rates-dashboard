@@ -34,6 +34,7 @@ MARKET_FEED_URL = os.environ.get(
     "AGENTS_FEED_URL", "https://raw.githubusercontent.com/manveer166/rates-dashboard/agents-feed").rstrip("/")
 MARKET_FEED_FILE, MARKET_FEED_STAMP = "market/master.parquet", "market/stamp.json"
 MARKET_FEED_CHECK_H = 1.0  # a copy older than this asks the feed whether the Mac has written a newer one
+MARKET_FEED_MAX_AGE_H = 96.0  # the Mac's copy is served as it is up to this age (covers a weekend); older, this copy fetches
 
 
 # ── Per-page email access helpers ─────────────────────────────────────────────
@@ -78,6 +79,24 @@ def _feed_headers() -> dict | None:
     return {"Authorization": f"Bearer {tok}"} if tok else None
 
 
+def _feed_mark() -> Path:
+    """Holds the write time of the Mac's copy last taken from the feed."""
+    return CACHE_DIR / "master.feed"
+
+
+def served_from_feed() -> bool:
+    """True while the copy on disk is the Mac's published one and younger than MARKET_FEED_MAX_AGE_H.
+
+    Then the page shows it as it is, with its age on the banner, rather than refetching every source:
+    the Mac is the source, and a cold refetch here is what left the page loading for minutes."""
+    master = CACHE_DIR / "master.parquet"
+    try:
+        same = abs(float(_feed_mark().read_text()) - master.stat().st_mtime) < 1
+    except Exception:
+        return False
+    return same and cache_age_hours() < MARKET_FEED_MAX_AGE_H
+
+
 def sync_market_from_feed(force: bool = False) -> bool:
     """Bring in the Mac's published market data when this copy has none, or an older one. True if it did.
 
@@ -108,6 +127,7 @@ def sync_market_from_feed(force: bool = False) -> bool:
             return False
         tmp.replace(master)
         os.utime(master, (written, written))
+        _feed_mark().write_text(str(written))
         return True
     except Exception as e:  # the feed is a convenience: the dashboard still fetches for itself without it
         logger.info("market feed not used: %s", e)
@@ -1216,7 +1236,7 @@ def get_master_df(force_network: bool = False) -> pd.DataFrame:
         return _load_from_network(st.session_state.start_date, st.session_state.end_date)
 
     df = _load_from_disk()
-    if not df.empty and cache_age_hours() < MAX_CACHE_AGE_HOURS:
+    if not df.empty and (cache_age_hours() < MAX_CACHE_AGE_HOURS or served_from_feed()):
         return df
 
     # Cache missing or stale: refetch, but fall back to the stale copy if the network fails.

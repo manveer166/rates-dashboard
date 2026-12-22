@@ -84,3 +84,25 @@ def test_the_macs_own_copy_never_downloads(monkeypatch, tmp_path):
     monkeypatch.setenv("MACROMANV_DESK", "1")
     assert state.sync_market_from_feed() is False
     assert calls == []
+
+
+def test_the_macs_copy_is_served_as_it_is_over_a_weekend(monkeypatch, tmp_path):
+    _serve(monkeypatch, tmp_path, time.time() - 30 * 3600)
+    assert state.sync_market_from_feed() is True
+    assert state.served_from_feed() is True
+
+
+def test_a_copy_older_than_four_days_is_refetched_here(monkeypatch, tmp_path):
+    _serve(monkeypatch, tmp_path, time.time() - 100 * 3600)
+    assert state.sync_market_from_feed() is True
+    assert state.served_from_feed() is False
+
+
+def test_a_copy_this_server_fetched_itself_follows_the_usual_age_rule(monkeypatch, tmp_path):
+    _serve(monkeypatch, tmp_path, time.time() - 30 * 3600)
+    assert state.sync_market_from_feed() is True
+    m = tmp_path / "master.parquet"
+    m.write_bytes(_parquet())  # this server's own fetch rewrites the file
+    old = time.time() - 30 * 3600 + 60
+    os.utime(m, (old, old))
+    assert state.served_from_feed() is False
