@@ -8,8 +8,10 @@ import hashlib
 import hmac
 import inspect
 import logging
+import os
 import smtplib
 import threading
+import time
 from datetime import datetime
 from email.mime.text import MIMEText
 
@@ -24,6 +26,14 @@ logger = logging.getLogger(__name__)
 
 CACHE_DIR          = Path(__file__).parent.parent / "data" / "cache"
 EMAIL_ACCESS_FILE  = Path(__file__).parent.parent / "data" / "page_email_access.json"
+
+# The market data the Mac publishes with the agents' feed (agents/feed.py on the Mac, `agents-feed` branch):
+# the live dashboard starts from the Mac's own cache instead of refetching every source after each restart,
+# so both copies show the same numbers. The Mac's own copy never downloads it: it is the source.
+MARKET_FEED_URL = os.environ.get(
+    "AGENTS_FEED_URL", "https://raw.githubusercontent.com/manveer166/rates-dashboard/agents-feed").rstrip("/")
+MARKET_FEED_FILE, MARKET_FEED_STAMP = "market/master.parquet", "market/stamp.json"
+MARKET_FEED_CHECK_H = 1.0  # a copy older than this asks the feed whether the Mac has written a newer one
 
 
 # ── Per-page email access helpers ─────────────────────────────────────────────
@@ -57,9 +67,57 @@ def check_email_for_page(email: str, slug: str) -> bool:
 # Fast path: read parquet from disk — no network, <100ms
 # ---------------------------------------------------------------------------
 
+def _feed_headers() -> dict | None:
+    """The read-only token for the feed, from the secrets or the environment (needed once the repo is private)."""
+    tok = ""
+    try:
+        tok = str(st.secrets.get("AGENTS_FEED_TOKEN", "") or "")
+    except Exception:
+        pass
+    tok = (tok or os.environ.get("AGENTS_FEED_TOKEN", "")).strip()
+    return {"Authorization": f"Bearer {tok}"} if tok else None
+
+
+def sync_market_from_feed(force: bool = False) -> bool:
+    """Bring in the Mac's published market data when this copy has none, or an older one. True if it did.
+
+    Quiet and quick: one small stamp request at most once an hour, and the data file only when it is newer.
+    The file keeps the Mac's write time, so the freshness banner shows the data's real age."""
+    if os.environ.get("MACROMANV_DESK") == "1":
+        return False
+    master = CACHE_DIR / "master.parquet"
+    have = master.stat().st_mtime if master.exists() else 0.0
+    if not force and have and time.time() - have < MARKET_FEED_CHECK_H * 3600:
+        return False
+    try:
+        import requests
+        r = requests.get(f"{MARKET_FEED_URL}/{MARKET_FEED_STAMP}", timeout=10, headers=_feed_headers())
+        if not r.ok:
+            return False
+        written = float(json.loads(r.text).get("written", 0))
+        if written <= have:
+            return False
+        r = requests.get(f"{MARKET_FEED_URL}/{MARKET_FEED_FILE}", timeout=60, headers=_feed_headers())
+        if not r.ok or not r.content:
+            return False
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        tmp = master.with_suffix(".feed.part")
+        tmp.write_bytes(r.content)
+        if pd.read_parquet(tmp).empty:  # never swap a good copy for an empty or broken one
+            tmp.unlink(missing_ok=True)
+            return False
+        tmp.replace(master)
+        os.utime(master, (written, written))
+        return True
+    except Exception as e:  # the feed is a convenience: the dashboard still fetches for itself without it
+        logger.info("market feed not used: %s", e)
+        return False
+
+
 @st.cache_data(ttl=3600, show_spinner=False)
 def _load_from_disk() -> pd.DataFrame:
     """Read the newest on-disk parquets. Returns empty DF if none exist."""
+    sync_market_from_feed()
     if not CACHE_DIR.exists():
         return pd.DataFrame()
 
