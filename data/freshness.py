@@ -91,3 +91,11 @@ def problems(master: pd.DataFrame | None = None) -> list[str]:
     for src, err in _saved().get("errors", {}).items():
         out.append(f"{src} did not load ({err})")
     return out
+
+
+def running_late(master: pd.DataFrame | None = None, today=None) -> list[str]:
+    """Plain lines for feeds past their usual delay but not yet counted as stopped. A run of public holidays
+    can put a healthy feed here, so the dashboard shows these as a notice, not a warning."""
+    rep = report(master, today)
+    return [f"{r['Feed']}: last print {r['Last print']}, {int(r['Days behind'])} business days ago ({r['Publisher']})"
+            for _, r in rep[rep["Status"] == "late"].iterrows()]

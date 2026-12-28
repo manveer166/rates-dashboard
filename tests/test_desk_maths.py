@@ -172,3 +172,13 @@ def test_freshness_names_a_stopped_feed(tmp_path, monkeypatch):
     assert rep.loc["SOFR swap curve", "Status"] == "missing"
     lines = freshness.problems()
     assert any("MOVE" in x for x in lines) and any("FRED did not load" in x for x in lines)
+
+
+def test_freshness_names_a_late_feed_before_it_stops(tmp_path, monkeypatch):
+    monkeypatch.setattr(freshness, "FILE", tmp_path / "freshness.json")
+    m = pd.DataFrame({"GB_10Y": [5.1], "10Y": [5.0]}, index=[pd.Timestamp("2026-12-17")])
+    freshness.record(m)
+    assert not any("Gilt" in x for x in freshness.running_late(today="2026-12-22"))      # 3 days: normal
+    late = freshness.running_late(today="2026-12-27")
+    assert any("Gilt curve: last print 2026-12-17" in x and "Bank of England" in x for x in late)
+    assert not any("Gilt" in x for x in freshness.running_late(today="2026-12-30"))      # by then it has stopped
