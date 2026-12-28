@@ -193,3 +193,21 @@ def test_freshness_reads_the_real_last_print_from_a_filled_master(tmp_path, monk
     rep = freshness.report(m, today="2026-12-28").set_index("Feed")
     assert rep.loc["Gilt curve", "Last print"] == "2026-12-17"
     assert rep.loc["US Treasury curve", "Last print"] == "2026-12-24"
+
+
+def test_trade_builder_sizes_legs_on_the_real_dv01():
+    import ast
+    from pathlib import Path
+    src = (Path(__file__).parents[1] / "dashboard" / "views" / "25_Trade_Builder.py").read_text()
+    keep = [n for n in ast.parse(src).body if isinstance(n, ast.FunctionDef) and n.name == "dv01_per_100"
+            or isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "TENOR_YEARS"]
+    ns = {}
+    exec(compile(ast.Module(keep, []), "builder", "exec"), ns)
+    ten, two = ns["dv01_per_100"]("10Y", 5.04), ns["dv01_per_100"]("2Y", 4.85)
+    assert abs(ten - 0.0778) < 0.0005 and abs(two - 0.0188) < 0.0003     # $ a bp per $100 of par
+    assert 410 < 100 * ten / two < 418                                    # $mm of 2Y against $100mm of 10Y
+
+
+def test_an_agent_without_a_page_gets_no_link():
+    from dashboard.components import agents_hub
+    assert agents_hub._link("chartist", "Open") == "" and "Agent_Singh" in agents_hub._link("singh", "Open")

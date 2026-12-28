@@ -51,15 +51,9 @@ TENOR_YEARS = {"2Y":2,"3Y":3,"5Y":5,"7Y":7,"10Y":10,"20Y":20,"30Y":30}
 
 # ── DV01 helper (par-bond approximation) ──────────────────────────────────
 def dv01_per_100(tenor: str, yld: float) -> float:
-    """Approx DV01 per $100 par for a par-coupon bond. Returns $ per bp."""
-    n = TENOR_YEARS[tenor] * 2
-    y = max(yld / 100.0, 0.001) / 2
-    pv_annuity = sum(1 / (1 + y) ** k for k in range(1, n + 1))
-    pv_principal = 1 / (1 + y) ** n
-    # Sensitivity ≈ duration; use Macaulay-style approximation
-    weighted = (sum(k * 1 / (1 + y) ** k for k in range(1, n + 1)) + n * pv_principal)
-    duration = weighted / 2  # in years (semi-annual cashflows → divide by 2)
-    return duration * 100 / 10000  # $ per bp per $100 par
+    """DV01 per $100 par for a par-coupon bond, in $ per bp: the same function the rest of the dashboard uses."""
+    from fixed_income.risk import dv01_par
+    return dv01_par(TENOR_YEARS[tenor], max(yld, 0.1), notional=100.0)
 
 # ── Inputs ────────────────────────────────────────────────────────────────
 c1, c2 = st.columns([1, 3])

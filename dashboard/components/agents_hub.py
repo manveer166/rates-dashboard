@@ -138,6 +138,8 @@ def _link(key: str, label: str) -> str:
         qs = auth_query_string()
     except Exception:
         qs = ""
+    if key not in PAGES:  # an agent in the feed that has no page here (the Chartist)
+        return ""
     slug, emoji = PAGES[key]
     return f'<a href="/{slug}{qs}" target="_self">{emoji} {label}</a>'
 
