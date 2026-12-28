@@ -52,8 +52,25 @@ def record(master: pd.DataFrame, errors: dict | None = None) -> None:
                                 "errors": errors or {}}, indent=1))
 
 
+FILLED = 3      # data/pipeline.py carries a missing value forward this many rows before it saves the master
+
+
+def _last_in_master(s: pd.Series):
+    """The last real print of a column in the saved master, which has gaps filled forward. A column that ends
+    before the master does was filled the full number of rows first, so step back over them."""
+    i = s.last_valid_index()
+    if i is None or i == s.index[-1]:
+        return i
+    return s.index[max(0, s.index.get_loc(i) - FILLED)]
+
+
 def _saved() -> dict:
+    """The record kept at the last load here. The live dashboard takes its master from the Mac without one, so a
+    record well older than the master belongs to other data and is ignored."""
     try:
+        master = FILE.with_name("master.parquet")
+        if master.exists() and master.stat().st_mtime > FILE.stat().st_mtime + 3600:
+            return {}
         return json.loads(FILE.read_text())
     except Exception:  # noqa: BLE001
         return {}
@@ -68,7 +85,7 @@ def report(master: pd.DataFrame | None = None, today=None) -> pd.DataFrame:
     for fam, (col, allowed, publisher) in FAMILIES.items():
         last = saved.get(col)
         if last is None and master is not None and col in master.columns:
-            i = master[col].last_valid_index()
+            i = _last_in_master(master[col])
             last = pd.Timestamp(i).strftime("%Y-%m-%d") if i is not None else None
         if last is None:
             rows.append({"Feed": fam, "Last print": None, "Days behind": None, "Allowed": allowed,

@@ -182,3 +182,14 @@ def test_freshness_names_a_late_feed_before_it_stops(tmp_path, monkeypatch):
     late = freshness.running_late(today="2026-12-27")
     assert any("Gilt curve: last print 2026-12-17" in x and "Bank of England" in x for x in late)
     assert not any("Gilt" in x for x in freshness.running_late(today="2026-12-30"))      # by then it has stopped
+
+
+def test_freshness_reads_the_real_last_print_from_a_filled_master(tmp_path, monkeypatch):
+    monkeypatch.setattr(freshness, "FILE", tmp_path / "freshness.json")                  # the live site has no record
+    idx = pd.date_range("2026-12-01", "2026-12-24")
+    m = pd.DataFrame({"GB_10Y": np.arange(24.0), "10Y": np.arange(24.0)}, index=idx)
+    m.loc["2026-12-18":, "GB_10Y"] = np.nan
+    m = m.ffill(limit=freshness.FILLED)
+    rep = freshness.report(m, today="2026-12-28").set_index("Feed")
+    assert rep.loc["Gilt curve", "Last print"] == "2026-12-17"
+    assert rep.loc["US Treasury curve", "Last print"] == "2026-12-24"
