@@ -36,9 +36,9 @@ st.page_link(
 st.title("Apply for the Macro Manv Pro beta")
 st.markdown(
     '<p style="color:#94a8c9;font-size:15px;margin-top:-4px;">'
-    "Twenty seats. Two weeks. Real engagement expected. If you make the "
-    "cut you keep a Founding Seat at $29/mo (locked for 10 years) when "
-    "the public tier opens at $49/mo."
+    "Twenty seats. Two weeks. Real engagement expected. Afterwards, a "
+    "Founding Seat is $49/mo (locked for 10 years, first 100 subscribers) "
+    "and Pro is $99/mo."
     "</p>",
     unsafe_allow_html=True,
 )

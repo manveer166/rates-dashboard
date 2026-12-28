@@ -38,7 +38,7 @@ st.markdown(
     '<p style="color:var(--c-text-2);font-size:15px;margin-top:-4px;'
     'margin-bottom:14px;">'
     "Every formula, every assumption, every known limitation. If you want "
-    "to audit a number, start here. Last reviewed: 2026-05-15."
+    "to audit a number, start here. Last reviewed: 2026-05-15; section 7 on 2026-12-28."
     "</p>",
     unsafe_allow_html=True,
 )
@@ -371,12 +371,11 @@ st.markdown(
     """
 Total P&L decomposes into:
 
-1. **Directional** (linear DV01): $\\text{sign} \\times (level_t - level_{\\text{entry}}) \\times 100$ bps
-2. **Carry (path-dependent)**: for each day $t$ in the backtest, recompute
-   the annual carry $C_t$ from that day's curve via
-   `forward_carry_rolldown`, then accrue $C_t / 252$ to the daily P&L.
-   A 1-year backtest in a moving market earns different carry each day
-   as the curve shape evolves.
+1. **Directional** (linear DV01): $\\text{sign} \\times (level_t - level_{\\text{entry}}) \\times 100$ bps.
+   The level is the yield for an outright, long less short for a curve, and twice the belly less the wings
+   for a fly. The legs are DV01-matched, so each yield counts one for one.
+2. **Carry and roll (path-dependent)**: for each day, the one-year forward less spot from that day's whole
+   curve, in bps a year, earned for the calendar days until the next close. A Friday close earns three days.
 3. **Convexity (second-order)**: for each leg and each day,
    $\\tfrac{1}{2}\\,C\\,(\\Delta y)^2\\,\\text{notional}$ where $\\Delta y$
    is the leg's yield move from entry. Receivers gain (long bonds are
@@ -401,6 +400,20 @@ throughout the window.
 | Curve (receive long / pay short) | net | + (long leg dominates) |
 | Curve (steepener: pay long / receive short) | net | − |
 | Belly fly (receive belly / pay wings) | net | typically − for long-end wings |
+
+**Corrected on 28 December 2026.** Backtests run before that date were wrong in three ways:
+
+- **Curves and flies** multiplied one leg's yield by the notional ratio between the legs. In a 2s10s trade the
+  2-year's move counted about four times over. DV01-matched legs make or lose the same per basis point, so the
+  ratio sets the size of each leg and never multiplies its yield. This changes the P&L, the Sharpe and
+  sometimes the sign.
+- **Carry** was worked out from the trade's own tenors alone. An outright saw a flat curve, so its carry was
+  always zero. Curves and flies missed the points between and around their legs. It now uses the whole curve.
+- **Weekends** counted as trading days, about 365 a year against the 252 used to annualise. Yearly returns were
+  about a third too small and volatility was too low.
+
+Fly convexity and the belly's bid/ask are now in the same unit as the fly itself, one wing's DV01. Re-hedging
+daily now earns convexity on each day's move only.
 
 **What's still approximated:**
 

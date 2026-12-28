@@ -1,26 +1,17 @@
 """Page 24 — Trade Backtester.
 
-Backtests any outright, curve, or fly trade against the cached history.
-DV01-weighting follows the same convention as the scanner, so results line
-up with what the Analysis page Z-scores you (no surprises).
+Backtests any outright, curve, or fly trade against the cached history. The arithmetic is in
+fixed_income/backtest.py; the Methodology page explains it and lists what was corrected on 28 December 2026.
 
-PnL decomposition (all in bps per long-leg DV01):
-    1. Directional   = sign × (level_t − entry_level) × 100
-                       (sign = −1 for receive, +1 for pay)
-    2. Carry accrual = (annual_carry_bps / 252) × days_held
-                       (computed once at entry from the forward curve;
-                       static through the backtest)
-    3. Transaction   = − round-trip bid/ask × bps  (paid at entry & exit)
+PnL decomposition, in bp of the long leg's DV01 (curves) or one wing's DV01 (flies):
+    1. Directional   = sign x (level_t - entry level) x 100   (sign = -1 for receive, +1 for pay)
+    2. Carry and roll = each day's one-year forward less spot, from that day's whole curve, for the calendar
+                        days since the last close
+    3. Convexity     = half C dy squared per leg
+    4. Transaction   = round-trip bid/ask, half at entry and half at exit
 
-Total = directional + carry − tcosts. Each component is tracked
-separately so you can see what's actually driving P&L.
-
-Methodology assumptions:
-  • Single curve discounting (no separate OIS curve)
-  • Static carry at entry — does not re-mark as the curve moves
-  • Bid/ask widths from `fixed_income.risk.bid_ask_bps` (practitioner
-    consensus for USD on-the-run; off-the-run widens)
-  • No slippage beyond the bid/ask (no execution-size impact modelled)
+  - Single curve, no separate repo curve
+  - Bid/ask widths from `fixed_income.risk.bid_ask_bps`; no slippage beyond them
 """
 
 import sys
@@ -54,12 +45,16 @@ st.caption(
     "Pick any outright, curve, or fly receive/pay trade and see how it would "
     "have performed over the cached history."
 )
+st.info("**Corrected on 28 December 2026.** Carry, curve and fly results and yearly rates were wrong before then. "
+        "Re-run anything you saved. The Methodology page, section 7, says what changed.")
 st.divider()
 
 df = get_master_df()
 if df.empty:
     st.error("No master data — refresh the cache.")
     st.stop()
+from fixed_income import backtest as BT
+df = BT.weekdays(df)
 
 # ── Inputs ────────────────────────────────────────────────────────────────
 ALL_TENORS = ["2Y", "3Y", "5Y", "7Y", "10Y", "20Y", "30Y"]
@@ -101,7 +96,8 @@ with c6:
         "Rebalance",
         ["No (entry weights held)", "Daily (re-weight every day)"],
         key="bt_rebal",
-        help="No: lock in DV01 weights at entry. Daily: re-weight every day to neutral.",
+        help=("No: sizes stay as they were at entry, so convexity builds with the whole move. Daily: re-hedged "
+              "to DV01-neutral at each close, so it is earned on each day's move only."),
     )
 
 # ── Cost & carry toggles ──────────────────────────────────────────────────
@@ -110,7 +106,7 @@ with cost_col1:
     bake_carry = st.checkbox(
         "Bake in carry", value=True, key="bt_carry",
         help=("Path-dependent: carry recomputed every day from that day's "
-              "curve via forward_carry_rolldown, accrued daily."),
+              "whole curve, earned for the calendar days since the last close."),
     )
 with cost_col2:
     bake_convexity = st.checkbox(
@@ -139,57 +135,8 @@ import fixed_income as fi
 
 _TY_MAP = {"2Y":2,"3Y":3,"5Y":5,"7Y":7,"10Y":10,"20Y":20,"30Y":30}
 
-def _dv01(tenor: str, yld: float) -> float:
-    """Single source of truth — fixed_income.dv01_par."""
-    return fi.dv01_par(_TY_MAP.get(tenor, 10), yld)
-
-
-def _build_levels(df: pd.DataFrame, ttype: str, tenors: list,
-                  rebalance_daily: bool) -> pd.Series:
-    """Return the 'level' series whose change drives PnL."""
-    if ttype == "Outright":
-        return df[tenors[0]].dropna()
-
-    sub = df[tenors].dropna()
-    if sub.empty:
-        return pd.Series(dtype=float)
-
-    if rebalance_daily:
-        # Recompute DV01 weights every day from that day's yield levels.
-        if ttype == "Curve":
-            t1, t2 = tenors
-            d1 = sub[t1].apply(lambda y: _dv01(t1, y))
-            d2 = sub[t2].apply(lambda y: _dv01(t2, y))
-            ratio = (d2 / d1).where(d1 > 0, 1.0)
-            return sub[t2] - ratio * sub[t1]
-        else:
-            w1, b, w2 = tenors
-            dw1 = sub[w1].apply(lambda y: _dv01(w1, y))
-            db  = sub[b].apply(lambda y: _dv01(b, y))
-            dw2 = sub[w2].apply(lambda y: _dv01(w2, y))
-            wb  = (2.0 * dw1 / db).where(db > 0, 2.0)
-            ww2 = (dw1 / dw2).where(dw2 > 0, 1.0)
-            return wb * sub[b] - sub[w1] - ww2 * sub[w2]
-
-    # Locked-in weights at entry (first row of window)
-    entry_yields = sub.iloc[0]
-    if ttype == "Curve":
-        t1, t2 = tenors
-        d1 = _dv01(t1, entry_yields[t1])
-        d2 = _dv01(t2, entry_yields[t2])
-        ratio = d2 / d1 if d1 > 0 else 1.0
-        return sub[t2] - ratio * sub[t1]
-    else:
-        w1, b, w2 = tenors
-        dw1 = _dv01(w1, entry_yields[w1])
-        db  = _dv01(b,  entry_yields[b])
-        dw2 = _dv01(w2, entry_yields[w2])
-        wb  = 2.0 * (dw1 / db) if db > 0 else 2.0
-        ww2 = dw1 / dw2 if dw2 > 0 else 1.0
-        return wb * sub[b] - sub[w1] - ww2 * sub[w2]
-
-
-level = _build_levels(df, trade_type, tenors, rebalance == "Daily (re-weight every day)")
+rebalance_daily = rebalance.startswith("Daily")
+level = BT.trade_level(df, trade_type, tenors)
 if level.empty:
     st.warning("Not enough overlapping data for the selected tenors.")
     st.stop()
@@ -211,66 +158,11 @@ directional_cum = sign * (level - entry_level) * 100   # cumulative bps from ent
 # day's curve, then accrue. This is the right thing for long backtest
 # windows: a position held through a regime change earns different daily
 # carry as the curve shape evolves, not the entry-time carry forever.
-def _compute_carry_path() -> pd.Series:
-    """Per-day carry accrual in bps, indexed by `level`.
-
-    Uses fixed_income.forward_carry_rolldown at each date with the
-    prevailing curve. ~0.04s for a 5-year backtest — well affordable.
-
-    Returns a Series of daily P&L from carry (positive = trade is
-    making money from holding it; negative = paying away).
-    """
-    # Prefetch the SOFR / overnight series so we can index it per-date
-    on_series = None
-    for col in ["SOFR", "DFF", "EFFR"]:
-        if col in df.columns:
-            on_series = df[col].dropna()
-            if len(on_series): break
-
-    # Slice the rate matrix to the backtest window
-    sub = df[tenors].loc[level.index].copy()
-    daily_carry = pd.Series(0.0, index=level.index)
-
-    # Direction sign — receivers earn positive carry when forward < spot;
-    # this is already encoded in cr["total"] for a receive trade.
-    dir_sign = 1.0 if direction == "receive" else -1.0
-
-    for idx, row in sub.iterrows():
-        curve_dict = {t: float(row[t]) for t in tenors if pd.notna(row[t])}
-        if len(curve_dict) < len(tenors):
-            continue   # missing data on this date — skip
-        on_rate = 5.3
-        if on_series is not None:
-            v = on_series.loc[:idx]
-            if len(v): on_rate = float(v.iloc[-1])
-        try:
-            if trade_type == "Outright":
-                cr = fi.forward_carry_rolldown(curve_dict, on_rate, "outright",
-                                                tenors[0], holding_months=12.0)
-            elif trade_type == "Curve":
-                cr = fi.forward_carry_rolldown(curve_dict, on_rate, "spread",
-                                                tenors[1], tenors[0],
-                                                holding_months=12.0)
-            else:
-                cr = fi.forward_carry_rolldown(curve_dict, on_rate, "fly",
-                                                tenors[0], tenors[1], tenors[2],
-                                                holding_months=12.0)
-            # cr["total"] is now the 12-month carry+rolldown estimate at
-            # this day's curve. Daily accrual = annual / 252.
-            daily_carry.loc[idx] = (cr.get("total", 0.0) or 0.0) / 252.0
-        except Exception:
-            daily_carry.loc[idx] = 0.0
-
-    return dir_sign * daily_carry
-
-
 if bake_carry:
-    carry_daily = _compute_carry_path()
+    carry_daily, carry_rate = BT.carry_path(df, level.index, trade_type, tenors, direction == "receive")
     carry_cum = carry_daily.cumsum()
-    # The "annualised carry at entry" comparison number for the breakdown card
-    carry_annual_bps = float(carry_daily.iloc[0] * 252) if len(carry_daily) else 0.0
-    # The realised average carry across the backtest window
-    carry_avg_annual_bps = float(carry_daily.mean() * 252) if len(carry_daily) else 0.0
+    carry_annual_bps = float(carry_rate.iloc[0])
+    carry_avg_annual_bps = float(carry_rate.mean())
 else:
     carry_cum = pd.Series(0.0, index=level.index)
     carry_annual_bps = 0.0
@@ -294,6 +186,12 @@ def _compute_convexity_path() -> pd.Series:
     entry_yields = leg_yields.iloc[0]
     is_receiver = (direction == "receive")
 
+    def _sq(tenor: str) -> pd.Series:
+        """The squared yield move that earns convexity: the whole move since entry, or, re-hedged daily, the
+        sum of each day's."""
+        y = leg_yields[tenor] / 100.0
+        return (y.diff().fillna(0.0) ** 2).cumsum() if rebalance_daily else (y - y.iloc[0]) ** 2
+
     # Per-leg convexity at entry yield (par-bond convention)
     leg_convs = {
         t: fi.convexity_par(_TY_MAP.get(t, 10), float(entry_yields[t]))
@@ -306,9 +204,8 @@ def _compute_convexity_path() -> pd.Series:
         dv01_pb = fi.dv01_par(years, float(entry_yields[t]))
         if dv01_pb <= 0:
             return pd.Series(0.0, index=level.index)
-        dy_dec = (leg_yields[t] - entry_yields[t]) / 100.0
         sign_leg = 1.0 if is_receiver else -1.0
-        dollar_pnl = sign_leg * 0.5 * leg_convs[t] * (dy_dec ** 2) * 1e6
+        dollar_pnl = sign_leg * 0.5 * leg_convs[t] * _sq(t) * 1e6
         return (dollar_pnl / dv01_pb).fillna(0.0)
 
     if trade_type == "Curve":
@@ -321,12 +218,10 @@ def _compute_convexity_path() -> pd.Series:
             return pd.Series(0.0, index=level.index)
         # DV01-neutral: short notional = (dv01_long / dv01_short) × $1M
         ratio = dv01_long / dv01_short
-        dy_short_dec = (leg_yields[t1] - entry_yields[t1]) / 100.0
-        dy_long_dec  = (leg_yields[t2] - entry_yields[t2]) / 100.0
         # Receive long (+conv), pay short (-conv). Flip for payer.
         sign_long, sign_short = (1.0, -1.0) if is_receiver else (-1.0, 1.0)
-        long_pnl  = sign_long  * 0.5 * leg_convs[t2] * (dy_long_dec ** 2)  * 1e6
-        short_pnl = sign_short * 0.5 * leg_convs[t1] * (dy_short_dec ** 2) * (ratio * 1e6)
+        long_pnl  = sign_long  * 0.5 * leg_convs[t2] * _sq(t2) * 1e6
+        short_pnl = sign_short * 0.5 * leg_convs[t1] * _sq(t1) * (ratio * 1e6)
         return ((long_pnl + short_pnl) / dv01_long).fillna(0.0)
 
     # Fly: tenors = [wing1, belly, wing2]
@@ -340,18 +235,17 @@ def _compute_convexity_path() -> pd.Series:
     # DV01-neutral: belly $1M; each wing notional = 0.5 × dv01_b/dv01_wi
     r1 = 0.5 * dv01_b / dv01_w1
     r2 = 0.5 * dv01_b / dv01_w2
-    dy_w1_dec = (leg_yields[w1] - entry_yields[w1]) / 100.0
-    dy_b_dec  = (leg_yields[b]  - entry_yields[b])  / 100.0
-    dy_w2_dec = (leg_yields[w2] - entry_yields[w2]) / 100.0
     sign_b, sign_w = (1.0, -1.0) if is_receiver else (-1.0, 1.0)
-    belly_pnl = sign_b * 0.5 * leg_convs[b]  * (dy_b_dec  ** 2) * 1e6
-    w1_pnl    = sign_w * 0.5 * leg_convs[w1] * (dy_w1_dec ** 2) * (r1 * 1e6)
-    w2_pnl    = sign_w * 0.5 * leg_convs[w2] * (dy_w2_dec ** 2) * (r2 * 1e6)
-    return ((belly_pnl + w1_pnl + w2_pnl) / dv01_b).fillna(0.0)
+    belly_pnl = sign_b * 0.5 * leg_convs[b]  * _sq(b) * 1e6
+    w1_pnl    = sign_w * 0.5 * leg_convs[w1] * _sq(w1) * (r1 * 1e6)
+    w2_pnl    = sign_w * 0.5 * leg_convs[w2] * _sq(w2) * (r2 * 1e6)
+    # The fly is quoted as twice the belly less the wings, so its unit is one wing's DV01: half the belly's
+    return (2.0 * (belly_pnl + w1_pnl + w2_pnl) / dv01_b).fillna(0.0)
 
 
 conv_cum = _compute_convexity_path()
-conv_annual_avg_bps = (float(conv_cum.iloc[-1] * 252 / len(conv_cum))
+n_years = BT.years(level.index)
+conv_annual_avg_bps = (float(conv_cum.iloc[-1] / n_years)
                        if bake_convexity and len(conv_cum) else 0.0)
 
 
@@ -364,8 +258,10 @@ def _compute_tcost_bps() -> float:
     if trade_type == "Curve":
         return fi.tcost_curve_bps(_TY_MAP.get(tenors[0], 2), _TY_MAP.get(tenors[1], 10),
                                    instrument=_instr)
-    return fi.tcost_fly_bps(_TY_MAP.get(tenors[0], 2), _TY_MAP.get(tenors[1], 5),
+    # tcost_fly_bps counts each leg once; on one wing's DV01 the belly is traded twice over
+    return (fi.tcost_fly_bps(_TY_MAP.get(tenors[0], 2), _TY_MAP.get(tenors[1], 5),
                              _TY_MAP.get(tenors[2], 10), instrument=_instr)
+            + 2.0 * fi.bid_ask_bps(_TY_MAP.get(tenors[1], 5), _instr))
 
 tcost_bps = _compute_tcost_bps()
 # Entry cost paid on day 1, exit cost paid on the last day. For the cumulative
@@ -388,7 +284,7 @@ daily_pnl = pnl_bps.diff().fillna(0.0)
 # ── Stats ─────────────────────────────────────────────────────────────────
 days       = len(daily_pnl)
 total_bps  = float(pnl_bps.iloc[-1])
-ann_bps    = total_bps / days * 252 if days else 0
+ann_bps    = total_bps / n_years
 vol_bps    = float(daily_pnl.std() * np.sqrt(252)) if daily_pnl.std() > 0 else 0
 sharpe     = ann_bps / vol_bps if vol_bps > 0 else 0
 positive   = float((daily_pnl > 0).mean() * 100)
@@ -507,7 +403,7 @@ st.plotly_chart(fig, use_container_width=True)
 if bake_carry:
     with st.expander("📈 Carry path — daily accrual & cumulative carry"):
         # Reconstruct the daily-carry series for the chart
-        _daily_carry_annual = carry_cum.diff().fillna(carry_cum.iloc[0]) * 252
+        _daily_carry_annual = carry_rate
         f_carry = make_subplots(rows=2, cols=1, shared_xaxes=True,
                                   vertical_spacing=0.05, row_heights=[0.55, 0.45],
                                   subplot_titles=("Cumulative carry (bps)",
@@ -542,7 +438,7 @@ if bake_carry:
         )
 
 # ── Underlying level (yield/spread) chart ─────────────────────────────────
-with st.expander("📈 Underlying level (driver) — yield or DV01-weighted spread"):
+with st.expander("📈 Underlying level (driver) — yield, spread or fly"):
     f2 = go.Figure()
     f2.add_trace(go.Scatter(
         x=level.index, y=level.values, name="Level",
@@ -551,7 +447,7 @@ with st.expander("📈 Underlying level (driver) — yield or DV01-weighted spre
     f2.add_hline(y=entry_level, line_dash="dash", line_color="#94a8c9",
                  annotation_text=f"Entry {entry_level:.3f}",
                  annotation_position="right")
-    ylabel = "Yield (%)" if trade_type == "Outright" else "Spread (DV01-weighted)"
+    ylabel = "Yield (%)" if trade_type == "Outright" else "Spread or fly (%)"
     f2.update_layout(template=PLOTLY_THEME, height=320,
                      margin=dict(l=10, r=10, t=10, b=10), yaxis_title=ylabel)
     st.plotly_chart(f2, use_container_width=True)
