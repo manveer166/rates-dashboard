@@ -26,6 +26,8 @@ from pathlib import Path
 
 import streamlit as st
 
+from dashboard.components.professional import starred
+
 ASSETS = Path(__file__).parent.parent / "assets"
 
 # Who sees a page in the sidebar. Every page stays registered regardless,
@@ -190,7 +192,7 @@ def build_navigation():
             visible = show_sidebar and can_see(p, admin)
             built.append(st.Page(
                 p.file,
-                title=p.title,
+                title=starred(p.title),   # ★ on the Professional plan's pages
                 icon=p.icon,
                 url_path=None if p is HOME else p.url_path,
                 default=p is HOME,

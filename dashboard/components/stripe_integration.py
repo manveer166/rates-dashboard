@@ -1,4 +1,4 @@
-"""Stripe checkout for the rates dashboard (Founding and Pro).
+"""Stripe checkout for the rates dashboard (Founding, Pro and Professional).
 
 The dashboard is sold on its own. The Macro Manv newsletter is a separate
 subscription on Substack, and corporate licences are arranged directly with
@@ -14,13 +14,14 @@ End-to-end flow:
        → process_completion(session_id) verifies the payment, signs the
          reader in and emails them a sign-in link
   4. From then on Stripe is the record of who has paid:
-       active_dashboard_subscribers() lists every active Founding / Pro
-       subscription. Access survives Streamlit Cloud redeploys (which wipe
+       active_dashboard_subscribers() lists every active Founding / Pro /
+       Professional subscription. Access survives Streamlit Cloud redeploys (which wipe
        local files) and ends when the subscription does.
 
-Only STRIPE_SECRET_KEY has to be set. The two prices are found by their
+Only STRIPE_SECRET_KEY has to be set. The three prices are found by their
 lookup keys and created on first use if the account doesn't have them yet.
-STRIPE_FOUNDING_PRICE_ID / STRIPE_PRO_PRICE_ID still override, if set.
+STRIPE_FOUNDING_PRICE_ID / STRIPE_PRO_PRICE_ID / STRIPE_PROFESSIONAL_PRICE_ID
+still override, if set.
 
 All operations are idempotent — calling process_completion on the same
 session_id twice doesn't double-credit.
@@ -79,7 +80,9 @@ def dashboard_url() -> str:
 
 # Tier → Stripe price. Founding and Pro unlock the same pages; Founding is
 # the launch rate: first 100 subscribers, locked for 10 years while the
-# subscription stays active.
+# subscription stays active. Professional is the plan for use at work: one
+# named user, everything in Pro plus the pages starred in
+# dashboard/components/professional.py.
 TIER_CONFIG = {
     "founding": {
         "display_name": "Founding",
@@ -108,7 +111,24 @@ TIER_CONFIG = {
             "Full Pro access to the Macro Manv rates dashboard. $99 a month, "
             "cancel any time."),
     },
+    "professional": {
+        "display_name": "Professional",
+        "price_usd":    249,
+        "interval":     "month",
+        "lock_years":   None,
+        "limit":        None,
+        "price_id_key": "STRIPE_PROFESSIONAL_PRICE_ID",
+        "lookup_key":   "mm_dashboard_professional_monthly_usd",
+        "product_name": "Macro Manv Rates Dashboard — Professional",
+        "product_description": (
+            "The Macro Manv rates dashboard for use in your job: one named "
+            "user, everything in Pro plus the Desk pages. $249 a month, "
+            "cancel any time."),
+    },
 }
+
+# Which plan counts when one email holds more than one subscription.
+_PLAN_RANK = {"pro": 1, "founding": 2, "professional": 3}
 
 STATEMENT_DESCRIPTOR = "MACRO MANV DASHBOARD"   # ≤ 22 chars, shown on card statements
 _ACTIVE_STATUSES = ("active", "trialing", "past_due")
@@ -194,10 +214,11 @@ def _tier_by_price_id() -> dict:
     return out
 
 
-def _fetch_active_subscribers() -> dict:
+def _fetch_plans_held() -> dict:
+    """{email: every dashboard plan that email has an active subscription to}."""
     stripe = _stripe()
     by_price = _tier_by_price_id()
-    subs: dict = {}
+    held: dict = {}
     for pid, tier in by_price.items():
         for status in _ACTIVE_STATUSES:
             page = stripe.Subscription.list(price=pid, status=status, limit=100,
@@ -207,19 +228,28 @@ def _fetch_active_subscribers() -> dict:
                 email = (getattr(cust, "email", None) or "").strip().lower()
                 if not email:
                     continue
-                # Founding outranks Pro if someone holds both
-                if subs.get(email) != "founding":
-                    subs[email] = tier
-    return subs
+                held.setdefault(email, set()).add(tier)
+    return held
+
+
+def _plans_held() -> dict:
+    return _cached("subscribers", _fetch_plans_held)
+
+
+def _fetch_active_subscribers() -> dict:
+    # Professional outranks Founding, which outranks Pro, if someone holds
+    # more than one.
+    return {email: max(plans, key=lambda t: _PLAN_RANK.get(t, 0))
+            for email, plans in _plans_held().items()}
 
 
 def active_dashboard_subscribers() -> dict:
-    """{email: 'founding' | 'pro'} for every active dashboard subscription.
+    """{email: 'founding' | 'pro' | 'professional'} for every active dashboard subscription.
     Cached for ten minutes. Empty if Stripe isn't configured or unreachable."""
     if not stripe_configured():
         return {}
     try:
-        return _cached("subscribers", _fetch_active_subscribers)
+        return _fetch_active_subscribers()
     except Exception:
         return {}
 
@@ -232,7 +262,13 @@ def stripe_tier_for_email(email: str) -> Optional[str]:
 
 
 def founding_seats_taken() -> int:
-    return sum(1 for t in active_dashboard_subscribers().values() if t == "founding")
+    """Active Founding subscriptions, whatever else their holders also pay for."""
+    if not stripe_configured():
+        return 0
+    try:
+        return sum(1 for plans in _plans_held().values() if "founding" in plans)
+    except Exception:
+        return 0
 
 
 def founding_available() -> bool:
@@ -270,7 +306,8 @@ def create_checkout_session(email: str, tier: str,
         success_url=f"{base}/?stripe_session={{CHECKOUT_SESSION_ID}}",
         cancel_url=f"{base}/Subscribe",
         allow_promotion_codes=True,
-        billing_address_collection="auto",
+        # Professional is bought for work, so its invoices carry an address.
+        billing_address_collection="required" if tier == "professional" else "auto",
     )
     _record_session(session.id, email_l, tier, "created")
     return session.url

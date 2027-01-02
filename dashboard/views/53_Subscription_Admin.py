@@ -36,6 +36,7 @@ from dashboard.components.stripe_integration import (
     get_subscriber_tier,
     stripe_configured,
     active_dashboard_subscribers,
+    founding_seats_taken,
     TIER_CONFIG,
 )
 
@@ -64,8 +65,9 @@ live     = active_dashboard_subscribers()          # {email: tier}
 subs     = list_subscribers_with_status()          # local checkout log
 pending  = pending_substack_comps()
 TIER_PRICE = {t: float(c["price_usd"]) for t, c in TIER_CONFIG.items()}
-n_founding = sum(1 for t in live.values() if t == "founding")
+n_founding = founding_seats_taken()   # counts a seat even if its holder also has Professional
 n_pro      = sum(1 for t in live.values() if t == "pro")
+n_prof     = sum(1 for t in live.values() if t == "professional")
 mrr        = sum(TIER_PRICE.get(t, 0.0) for t in live.values())
 n_pending  = len(pending)
 _limit     = TIER_CONFIG["founding"]["limit"]
@@ -75,13 +77,13 @@ k1.metric("Active dashboard subscribers", len(live))
 k2.metric("Founding seats taken", f"{n_founding}/{_limit}",
           delta=f"{_limit - n_founding} left")
 k3.metric("MRR (list prices)", f"${mrr:,.0f}")
-k4.metric("Pro subscribers", n_pro)
+k4.metric("Pro / Professional", f"{n_pro} / {n_prof}")
 
 if not stripe_configured():
     st.warning(
         "⚠️ Stripe is not configured. Add `STRIPE_SECRET_KEY` to the "
-        "Streamlit Cloud secrets; the Founding ($49) and Pro ($99) prices "
-        "are created in Stripe on first use. Until then the Subscribe page "
+        "Streamlit Cloud secrets; the Founding ($49), Pro ($99) and "
+        "Professional ($249) prices are created in Stripe on first use. Until then the Subscribe page "
         "shows the plans but no card checkout."
     )
 
@@ -232,7 +234,7 @@ effect on the user's next page load.
 
     target_tier = st.selectbox(
         "Set to tier",
-        options=["free", "substack", "pro", "founding"],
+        options=["free", "substack", "pro", "founding", "professional"],
         index=2,
     )
     also_queue_comp = st.checkbox(
@@ -251,7 +253,7 @@ effect on the user's next page load.
     ):
         try:
             set_subscriber_tier(target_email.strip(), target_tier)
-            if also_queue_comp and target_tier in ("substack", "pro", "founding"):
+            if also_queue_comp and target_tier in ("substack", "pro", "founding", "professional"):
                 from dashboard.components.stripe_integration import (
                     queue_substack_comp,
                 )

@@ -711,7 +711,7 @@ def _restore_auth_from_query_params() -> bool:
                 return True
     except Exception:
         pass
-    # Paying dashboard subscribers (Founding / Pro). Stripe is the record, so
+    # Paying dashboard subscribers (Founding / Pro / Professional). Stripe is the record, so
     # a cancelled subscription's link stops working within ten minutes.
     try:
         for _email in _subscriber_emails():
@@ -726,8 +726,8 @@ def _restore_auth_from_query_params() -> bool:
 # ── Dashboard subscribers (paid through Stripe on /Subscribe) ───────────────
 
 def _subscriber_emails() -> set:
-    """Everyone with Founding or Pro: active Stripe subscriptions, plus any
-    manual grants in data/subscriber_tiers.json."""
+    """Everyone with Founding, Pro or Professional: active Stripe
+    subscriptions, plus any manual grants in data/subscriber_tiers.json."""
     emails = set()
     try:
         from dashboard.components.stripe_integration import active_dashboard_subscribers
@@ -736,7 +736,8 @@ def _subscriber_emails() -> set:
         pass
     try:
         from dashboard.components.tiers import _load as _load_tiers
-        emails |= {e for e, t in _load_tiers().items() if t in ("pro", "founding")}
+        emails |= {e for e, t in _load_tiers().items()
+                   if t in ("pro", "founding", "professional")}
     except Exception:
         pass
     return emails
@@ -777,7 +778,8 @@ def send_subscriber_sign_in_email(email: str, tier: str = "", welcome: bool = Fa
     if not gmail_user or not gmail_pass or "@" not in email:
         return
     url = subscriber_sign_in_url(email)
-    plan = {"founding": "Founding", "pro": "Pro"}.get(tier, "")
+    plan = {"founding": "Founding", "pro": "Pro",
+            "professional": "Professional"}.get(tier, "")
     opening = (f"Thanks for subscribing to the Macro Manv rates dashboard"
                f"{' (' + plan + ')' if plan else ''}.\n\n" if welcome else
                "Here is your sign-in link for the Macro Manv rates dashboard.\n\n")

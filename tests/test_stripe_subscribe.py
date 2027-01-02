@@ -79,7 +79,7 @@ def fake(monkeypatch, tmp_path):
     f = FakeStripe()
     monkeypatch.setitem(sys.modules, "stripe", f)
     monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_test_not_a_real_key")
-    for k in ("STRIPE_FOUNDING_PRICE_ID", "STRIPE_PRO_PRICE_ID"):
+    for k in ("STRIPE_FOUNDING_PRICE_ID", "STRIPE_PRO_PRICE_ID", "STRIPE_PROFESSIONAL_PRICE_ID"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setattr(si, "SESSIONS_PATH", tmp_path / "stripe_sessions.json")
     monkeypatch.setattr(tiers, "STORE", tmp_path / "subscriber_tiers.json")
@@ -99,11 +99,14 @@ def test_no_key_means_no_checkout_and_no_subscribers(monkeypatch):
 def test_prices_are_created_once_at_the_set_rates_then_found_by_lookup_key(fake):
     assert si.stripe_price_id_for("founding") == "price_founding"
     assert si.stripe_price_id_for("pro") == "price_pro"
+    assert si.stripe_price_id_for("professional") == "price_professional"
     assert [p["name"] for p in fake.products] == ["Macro Manv Rates Dashboard — Founding",
-                                                  "Macro Manv Rates Dashboard — Pro"]
+                                                  "Macro Manv Rates Dashboard — Pro",
+                                                  "Macro Manv Rates Dashboard — Professional"]
     assert si.TIER_CONFIG["founding"]["price_usd"] == 49 and si.TIER_CONFIG["pro"]["price_usd"] == 99
+    assert si.TIER_CONFIG["professional"]["price_usd"] == 249
     si._cache.clear()
-    assert si.stripe_price_id_for("pro") == "price_pro" and len(fake.products) == 2   # found, not re-created
+    assert si.stripe_price_id_for("pro") == "price_pro" and len(fake.products) == 3   # found, not re-created
 
 
 def test_a_set_price_id_overrides_the_lookup(fake, monkeypatch):
@@ -123,6 +126,25 @@ def test_only_active_dashboard_subscriptions_count(fake):
     assert si.founding_seats_taken() == 1 and si.founding_available()
     assert tiers.get_tier_for_email("BOB@example.com") == "pro"
     assert tiers.get_tier_for_email("nobody@example.com") == "free"
+
+
+def test_professional_is_sold_at_its_own_price_and_outranks_the_personal_plans(fake):
+    fake.prices = {"mm_dashboard_founding_monthly_usd": "price_f", "mm_dashboard_pro_monthly_usd": "price_p",
+                   "mm_dashboard_professional_monthly_usd": "price_x"}
+    fake.subs = {
+        ("price_f", "active"): [_sub("ann@example.com")],
+        ("price_p", "active"): [_sub("bob@example.com")],
+        ("price_x", "active"): [_sub("Ann@Example.com"), _sub("bob@example.com"), _sub("fay@example.com")],
+    }
+    assert si.active_dashboard_subscribers() == {"ann@example.com": "professional", "bob@example.com": "professional",
+                                                 "fay@example.com": "professional"}
+    assert si.founding_seats_taken() == 1          # Ann still holds her Founding seat, so it stays counted
+    assert tiers.get_tier_for_email("fay@example.com") == "professional"
+    assert tiers.TIER_ORDER["professional"] > tiers.TIER_ORDER["founding"] > tiers.TIER_ORDER["pro"]
+    assert si.create_checkout_session("new@example.com", "professional").startswith("https://checkout.stripe.com/")
+    assert fake.last_checkout["line_items"] == [{"price": "price_x", "quantity": 1}]
+    assert fake.last_checkout["subscription_data"]["metadata"]["tier"] == "professional"
+    assert fake.last_checkout["billing_address_collection"] == "required"
 
 
 def test_founding_closes_at_100_seats(fake):

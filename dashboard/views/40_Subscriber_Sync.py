@@ -192,7 +192,7 @@ if st.button("✅ Sync now", type="primary", use_container_width=True,
 st.divider()
 st.subheader("🎫 Assign subscriber tier")
 st.caption(
-    "The premium gate (Substack vs Pro vs Founding) reads "
+    "The premium gate (Substack vs Pro vs Founding vs Professional) reads "
     "`data/subscriber_tiers.json`. Use the same parsed emails above to "
     "bulk-assign a tier here. This is independent of the page allowlist sync above."
 )
@@ -203,10 +203,11 @@ tc1, tc2 = st.columns([2, 1])
 with tc1:
     chosen_tier = st.selectbox(
         "Assign tier",
-        ["substack", "pro", "founding"],
+        ["substack", "pro", "founding", "professional"],
         help=("substack = newsletter + free dashboard pages.  "
               "pro = adds 6 Pro analytical pages.  "
-              "founding = same access as pro, price-locked."),
+              "founding = same access as pro, price-locked.  "
+              "professional = pro plus the starred Desk pages, for use at work."),
     )
 with tc2:
     st.write("")

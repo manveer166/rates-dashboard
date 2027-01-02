@@ -1,9 +1,10 @@
 """Page 52 — Subscribe (public).
 
 Stripe Checkout for the rates dashboard: Founding ($49 a month, first 100,
-locked for 10 years) and Pro ($99 a month). Corporate licences (£1,000 a
-month) are arranged with the rates team. The newsletter is a separate
-subscription on Substack, linked from here.
+locked for 10 years), Pro ($99 a month) and Professional ($249 a month, for
+use at work). Corporate licences (£1,000 a month) are arranged with the
+rates team. The newsletter is a separate subscription on Substack, linked
+from here.
 
 After payment Stripe sends the reader to /?stripe_session=cs_xxx;
 dashboard/state.py verifies it, signs them in and emails their sign-in link.
@@ -23,6 +24,9 @@ from urllib.parse import urlencode
 
 import streamlit as st
 
+from dashboard.components.professional import (
+    PROFESSIONAL_PAGES, STAR, gate_enforced, preview_ends_label,
+)
 from dashboard.components.stripe_integration import (
     CORPORATE_PRICE_LABEL, RATES_TEAM_EMAIL, SUBSTACK_SIGNUP_URL, TIER_CONFIG,
     create_checkout_session, founding_available, founding_seats_taken,
@@ -57,6 +61,11 @@ _configured = stripe_configured()
 _founding_open = founding_available() if _configured else True
 _founding_cfg = TIER_CONFIG["founding"]
 _pro_cfg = TIER_CONFIG["pro"]
+_prof_cfg = TIER_CONFIG["professional"]
+_desk_pages = ", ".join(PROFESSIONAL_PAGES[:-1]) + " and " + PROFESSIONAL_PAGES[-1]
+_desk_note = ("" if gate_enforced() else
+              f"{STAR} The Desk pages are open to every subscriber until "
+              f"{preview_ends_label()}.")
 _corporate_mailto = (f"mailto:{RATES_TEAM_EMAIL}?"
                      + urlencode({"subject": "Macro Manv corporate licence"}))
 
@@ -77,8 +86,9 @@ def _card(*, colour: str, bg: str, label: str, price: str, per: str,
     """
 
 
-# ── The three ways in ────────────────────────────────────────────────────
-col_found, col_pro, col_corp = st.columns(3)
+# ── The four ways in ─────────────────────────────────────────────────────
+# Personal plans on the first row, plans for work on the second.
+col_found, col_pro = st.columns(2)
 
 with col_found:
     if _founding_open:
@@ -111,7 +121,23 @@ with col_pro:
         price=f"${_pro_cfg['price_usd']}", per="/ month",
         body=("The full Pro dashboard: Scanner, Trade Builder, Backtester, "
               "Regime, PCA Backtest, Vol Surface, plus every semi-pro page. "
-              "Monthly, cancel any time."),
+              "For personal use. Monthly, cancel any time."),
+    ), unsafe_allow_html=True)
+
+st.write("")
+col_prof, col_corp = st.columns(2)
+
+with col_prof:
+    st.markdown(_card(
+        colour="#d7dee9", bg="#141a26",
+        label=f"{STAR} PROFESSIONAL · FOR USE AT WORK",
+        price=f"${_prof_cfg['price_usd']}", per="/ month",
+        body=("For one named user who uses the dashboard in their job, for "
+              "an employer or for clients. Everything in Pro, plus the "
+              f"{STAR} Desk pages: {_desk_pages}. Company invoice on "
+              "request and priority replies from the rates team."),
+        footer=(f"<div style='color:#facc15;font-size:11px;margin-top:10px'>"
+                f"{_desk_note}</div>" if _desk_note else ""),
     ), unsafe_allow_html=True)
 
 with col_corp:
@@ -153,13 +179,15 @@ if not _configured:
         "💳 **Card checkout isn't switched on yet.** Email "
         f"**{RATES_TEAM_EMAIL}** and we'll set you up directly."
     )
-    st.caption("Admin: add `STRIPE_SECRET_KEY` to the Streamlit Cloud secrets.")
+    if st.session_state.get("site_admin"):
+        st.caption("Admin: add `STRIPE_SECRET_KEY` to the Streamlit Cloud secrets.")
 else:
     st.subheader("Pick your plan")
-    _options = (["founding"] if _founding_open else []) + ["pro"]
+    _options = (["founding"] if _founding_open else []) + ["pro", "professional"]
     _labels = {
-        "founding": "🔒 Founding — $49 a month, locked for 10 years",
-        "pro":      "⚡ Pro — $99 a month",
+        "founding":     "🔒 Founding — $49 a month, locked for 10 years",
+        "pro":          "⚡ Pro — $99 a month",
+        "professional": f"{STAR} Professional — $249 a month, for use at work",
     }
     _default = "founding" if _founding_open else "pro"
     try:
@@ -177,6 +205,9 @@ else:
         horizontal=len(_options) == 2,
         label_visibility="collapsed",
     )
+    st.caption("Founding and Pro are personal plans for one named user. If you "
+               "use the dashboard in your job, for an employer or for "
+               "clients, the plan is Professional.")
 
     st.write("")
     st.subheader("Your email")
@@ -186,7 +217,7 @@ else:
         help="This becomes your login. Your sign-in link goes here after payment.",
         label_visibility="collapsed",
     )
-    st.caption("✓ Pro dashboard access straight after payment  ·  "
+    st.caption("✓ Dashboard access straight after payment  ·  "
                "✓ Sign-in link by email  ·  ✓ Cancel any time")
 
     if st.button(
@@ -259,6 +290,16 @@ the month you've paid for.
 Your rate stays at $49 a month for 10 years, as long as the subscription
 stays continuously active. Cancel and come back later and you rejoin at the
 Pro rate.
+
+**Which plan do I need?**
+Founding and Pro are for personal use by one named person. If you use the
+dashboard in your job, for an employer or for clients' money, the plan is
+Professional, also for one named person. A desk or a team needs a corporate
+licence.
+
+**What are the {STAR} Desk pages?**
+{_desk_pages}. They belong to the Professional plan.
+{_desk_note}
 
 **What's a corporate licence?**
 Dashboard access for a desk or a firm at {CORPORATE_PRICE_LABEL} a month,

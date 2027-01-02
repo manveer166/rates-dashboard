@@ -6,7 +6,9 @@ Drop into any page that should be tier-gated:
     if not premium_gate("Vol Scorecard"):
         st.stop()
 
-Tiers (low → high): free < substack < pro = founding < admin.
+Tiers (low → high): free < substack < pro = founding < professional < admin.
+The Professional plan's own pages are gated in
+dashboard/components/professional.py, not here.
 
 Tier config lives in `data/premium_pages.json`:
     {
@@ -125,7 +127,8 @@ def premium_gate(page_label: str, *, allow_viewer: bool = False) -> bool:
                     "Founding rate while the first 100 seats last.")
         else:
             also = ("Founding: $49 a month, locked for 10 years, for the first "
-                    "100 subscribers. Corporate licences: write to "
+                    "100 subscribers. For use in your job: Professional, $249 "
+                    "a month. Corporate licences: write to "
                     "ratesteam@macromanv.com.")
 
     st.markdown(

@@ -434,6 +434,18 @@ def render_page_header(current: str = "Home") -> None:
     except Exception:
         pass
 
+    # ── Professional pages carry a ★ strip (dashboard/components/professional.py).
+    # While the plan is in preview that is all that happens. Once its gate is
+    # on, a reader below Professional gets the paywall here and the page stops.
+    blocked = False
+    try:
+        from dashboard.components.professional import render_professional_marker
+        blocked = render_professional_marker(current)
+    except Exception:
+        blocked = False
+    if blocked:
+        st.stop()
+
 
 # Older name, kept so existing imports keep working.
 _inject_global_css = inject_global_css

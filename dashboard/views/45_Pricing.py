@@ -2,6 +2,7 @@
 
 Public-facing marketing page that pitches the tiers:
   Free  →  Substack (newsletter)  →  Pro ($99/mo)  →  Founding ($49/mo, first 100)
+Professional ($249/mo) is the single-seat plan for use at work.
 Corporate licences (£1,000/mo) are arranged with the rates team. The
 dashboard (Stripe, /Subscribe) and the newsletter (Substack) are separate.
 
@@ -18,6 +19,9 @@ import streamlit as st
 
 from dashboard.components.controls import render_sidebar_controls
 from dashboard.components.header import render_page_header
+from dashboard.components.professional import (
+    PROFESSIONAL_PAGES, STAR, gate_enforced, preview_ends_label,
+)
 from dashboard.state import init_session_state, password_gate
 
 st.set_page_config(page_title="Pricing", page_icon="💎", layout="wide")
@@ -266,6 +270,30 @@ with c4:
         limited_note="LIMITED — FIRST 100 SUBSCRIBERS",
     ), unsafe_allow_html=True)
 
+# Professional: one named user, for use at work. Its Desk pages are only
+# starred until the gate in dashboard/components/professional.py is on.
+_desk_pages = ", ".join(PROFESSIONAL_PAGES[:-1]) + " and " + PROFESSIONAL_PAGES[-1]
+_preview = ("" if gate_enforced() else
+            f" They are open to every subscriber until {preview_ends_label()}.")
+st.markdown(
+    "<div style='background:#141a26;border:1px solid #d7dee9;border-radius:10px;"
+    "padding:14px 20px;margin-top:18px;display:flex;justify-content:space-between;"
+    "align-items:center;gap:16px;flex-wrap:wrap'>"
+    "<div style='flex:1;min-width:260px'><span style='color:#d7dee9;font-size:10.5px;"
+    f"letter-spacing:2px;font-weight:700'><span style='color:#facc15'>{STAR}</span> "
+    "PROFESSIONAL · FOR USE AT WORK</span><br>"
+    "<span style='color:#e8eef9;font-size:15px'>For one named user who uses the "
+    "dashboard in their job: <b>$249 a month</b>, by card.</span><br>"
+    "<span style='color:#94a8c9;font-size:12.5px'>Everything in Pro, plus the "
+    f"{STAR} Desk pages: {_desk_pages}.{_preview} Company invoice on request "
+    "and priority replies from the rates team.</span></div>"
+    f"<a href='{_subscribe_url('professional')}' target='_self' "
+    "style='background:#d7dee9;color:#0a1628;"
+    "padding:9px 18px;border-radius:6px;text-decoration:none;font-weight:700;"
+    f"font-size:13px;white-space:nowrap'>{STAR} Get Professional →</a></div>",
+    unsafe_allow_html=True,
+)
+
 st.markdown(
     "<div style='background:#1a1106;border:1px solid #fbbf24;border-radius:10px;"
     "padding:14px 20px;margin-top:18px;display:flex;justify-content:space-between;"
@@ -291,9 +319,11 @@ with ec1:
     st.markdown(
         """
         ### Two separate subscriptions
-        The newsletter is billed by Substack. Pro and Founding are the
-        dashboard's own plans, paid by card, with access the moment you
-        pay. Corporate licences are arranged with the rates team.
+        The newsletter is billed by Substack. Pro, Founding and
+        Professional are the dashboard's own plans, paid by card, with
+        access the moment you pay. Pro and Founding are for personal use;
+        Professional is for use in your job. Corporate licences are
+        arranged with the rates team.
         """
     )
 with ec2:
@@ -356,9 +386,30 @@ matrix = [
     ("**Price (monthly)**",                               "**$0**",   "**$15**",  "**$99**", "**$49**"),
     ("**Price (annual)**",                                "—",        "$150",     "—",       "—"),
 ]
-mdf = pd.DataFrame(matrix, columns=["Feature", "Free", "Substack",
-                                       "Pro", "Founding"])
+# Professional carries everything Pro does (so not the Founding perks), at
+# its own price, plus the Desk pages. Until its gate is on those pages are
+# open to everyone who is signed in, shown here as "preview".
+_below = "—" if gate_enforced() else "preview"
+_professional_rows = [
+    (f"**{STAR} Professional Desk pages ({len(PROFESSIONAL_PAGES)})**", _below, _below, _below, _below, "✓"),
+    ("• 🖥️ Desk Monitor · 🏛️ Meeting Pricing",                  _below, _below, _below, _below, "✓"),
+    ("• 🔁 Swaps · ⚖️ Futures Basis",                           _below, _below, _below, _below, "✓"),
+    ("• 🎯 Rich / Cheap · 🔔 My Alerts",                        _below, _below, _below, _below, "✓"),
+    ("**For use in your job (one named user)**",                "—", "—", "—", "—", "✓"),
+    ("• Company invoice on request · priority replies",        "—", "—", "—", "—", "✓"),
+]
+_rows = []
+for _r in matrix:
+    if _r[0] == "**Price (monthly)**":
+        _rows.extend(_professional_rows)
+        _rows.append((*_r, "**$249**"))
+    else:
+        _rows.append((*_r, _r[3]))
+mdf = pd.DataFrame(_rows, columns=["Feature", "Free", "Substack",
+                                     "Pro", "Founding", "Professional"])
 st.markdown(mdf.to_markdown(index=False), unsafe_allow_html=False)
+if not gate_enforced():
+    st.caption(f"preview: open to everyone signed in until {preview_ends_label()}.")
 
 
 st.divider()
@@ -374,7 +425,7 @@ render_market_kpi_row([
     {"label": "Total built",    "value": "45", "unit": "pages",
      "hint": "Updated continuously", "color": "#fbbf24"},
     {"label": "Tier you're on", "value": "—",  "unit": "log in to see",
-     "hint": "Free · Substack · Pro · Founding", "color": "#a78bfa"},
+     "hint": "Free · Substack · Pro · Founding · Professional", "color": "#a78bfa"},
 ])
 
 st.divider()

@@ -2,10 +2,11 @@
 
 Hierarchy (low → high access):
 
-    free (0)  <  substack (1)  <  pro (2)  =  founding (3)  <  admin (99)
+    free (0)  <  substack (1)  <  pro (2)  =  founding (3)  <  professional (4)  <  admin (99)
 
 Founding has the same gate access as Pro — the difference is pricing /
-lock-in / perks, not capability.
+lock-in / perks, not capability. Professional is the plan for use at work:
+everything in Pro plus the pages in dashboard/components/professional.py.
 
 Storage: data/subscriber_tiers.json — {email_lowercase: tier_string}.
 Admin status is derived from ADMIN_PASSWORD elsewhere; admins always
@@ -19,9 +20,10 @@ from pathlib import Path
 
 import streamlit as st
 
-TIER_ORDER = {"free": 0, "substack": 1, "pro": 2, "founding": 3, "admin": 99}
+TIER_ORDER = {"free": 0, "substack": 1, "pro": 2, "founding": 3,
+              "professional": 4, "admin": 99}
 TIER_LABELS = {0: "Free", 1: "Substack", 2: "Pro",
-                3: "Founding", 99: "Admin"}
+                3: "Founding", 4: "Professional", 99: "Admin"}
 
 STORE = Path(__file__).parent.parent.parent / "data" / "subscriber_tiers.json"
 
@@ -42,7 +44,7 @@ def _save(rows: dict) -> None:
     # Preserve the format note + examples block at top
     out = {
         "_format_note": "email (lowercase) -> tier. "
-                         "Tiers: substack | pro | founding. "
+                         "Tiers: substack | pro | founding | professional. "
                          "Admin is set via ADMIN_PASSWORD, not here. "
                          "Free users aren't listed.",
         **{k.lower(): v for k, v in rows.items() if not k.startswith("_")},
